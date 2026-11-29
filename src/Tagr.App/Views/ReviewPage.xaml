@@ -78,7 +78,8 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <ComboBox Header="Library" MinWidth="180" MaxWidth="300"
+                <ComboBox Header="Tracks from" MinWidth="180" MaxWidth="300"
+                          ToolTipService.ToolTip="The whole library, one folder, or the songs in a playlist (the one on the Playlists tab or an M3U file)"
                           ItemsSource="{x:Bind ViewModel.LibraryOptions, Mode=OneWay}"
                           SelectedIndex="{x:Bind ViewModel.SelectedLibraryIndex, Mode=TwoWay}"
                           IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
