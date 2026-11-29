@@ -7,16 +7,19 @@ public static class TagMerger
 {
     public static TagData Merge(TagData current, TagData proposed, WriteMode mode) => mode switch
     {
-        // Matched values win, but a value the provider doesn't have never blanks an existing tag.
+        // Matched values win for the song itself, but a value the provider doesn't have never blanks an existing tag.
+        // The album the file is on is kept: a match is usually the single or a remaster, so replacing Album, Year,
+        // Album artist or Track number would turn "Now That's What I Call Music! 45", 2000, track 7 into the single's
+        // album, a remaster year and track 1. Those are only filled in when empty (typed-in values still win).
         WriteMode.Overwrite => new TagData
         {
             Title = Prefer(proposed.Title, current.Title),
             Artist = Prefer(proposed.Artist, current.Artist),
-            AlbumArtist = Prefer(proposed.AlbumArtist, current.AlbumArtist),
-            Album = Prefer(proposed.Album, current.Album),
-            Year = Prefer(proposed.Year, current.Year),
+            AlbumArtist = Prefer(current.AlbumArtist, proposed.AlbumArtist),
+            Album = Prefer(current.Album, proposed.Album),
+            Year = Prefer(current.Year, proposed.Year),
             Genre = Prefer(proposed.Genre, current.Genre),
-            TrackNumber = Prefer(proposed.TrackNumber, current.TrackNumber),
+            TrackNumber = Prefer(current.TrackNumber, proposed.TrackNumber),
         },
         WriteMode.FillIn => new TagData
         {

@@ -12,7 +12,21 @@ public sealed partial class ReviewPage : Page
         InitializeComponent();
         Sections.SelectedItem = Sections.Items[ViewModel.SectionIndex];
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+        ViewModel.BrowseForPlaylistRequested += (_, _) => DispatcherQueue.TryEnqueue(async () => await BrowseForPlaylistAsync());
         UpdateResultsSource();
+    }
+
+    /// <summary>"Open a playlist file…" was chosen in the Tracks from list.</summary>
+    private async Task BrowseForPlaylistAsync()
+    {
+        var picker = new Windows.Storage.Pickers.FileOpenPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.MusicLibrary };
+        picker.FileTypeFilter.Add(".m3u8");
+        picker.FileTypeFilter.Add(".m3u");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
+
+        var file = await picker.PickSingleFileAsync();
+        if (file is not null) ViewModel.AddPlaylistFile(file.Path);
+        else ViewModel.RefreshLibraries(); // put the list back on the previous choice
     }
 
     public ReviewViewModel ViewModel => App.Review;
