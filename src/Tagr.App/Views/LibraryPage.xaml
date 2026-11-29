@@ -134,7 +134,7 @@
                     <TextBlock Grid.Column="5" Text="Status" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" />
                 </Grid>
 
-                <ListView Grid.Row="1" Padding="0,4,0,4" SelectionMode="Extended"
+                <ListView Grid.Row="1" Padding="0,4,0,4" SelectionMode="Extended" DoubleTapped="Tracks_DoubleTapped"
                           ItemsSource="{x:Bind ViewModel.VisibleTracks, Mode=OneWay}">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:TrackRow">
@@ -147,11 +147,22 @@
                                     <ColumnDefinition Width="1.5*" />
                                     <ColumnDefinition Width="120" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind FileName}" Style="{StaticResource CaptionTextBlockStyle}"
-                                               Opacity="0.6" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- Play from here (double-clicking a row does the same) -->
+                                    <Button Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                            Click="Play_Click" Tag="{x:Bind}" ToolTipService.ToolTip="Play from here" AutomationProperties.Name="Play from here">
+                                        <FontIcon Glyph="&#xE768;" FontSize="12" />
+                                    </Button>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind FileName}" Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Opacity="0.6" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
                                 <TextBlock Grid.Column="1" Text="{x:Bind Artist}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="2" Text="{x:Bind Album}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="3" Text="{x:Bind Year}" VerticalAlignment="Center" />

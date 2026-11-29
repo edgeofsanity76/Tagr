@@ -22,6 +22,48 @@ public sealed partial class PlaylistsPage : Page
 
     private void Clear_Click(object sender, RoutedEventArgs e) => ViewModel.Clear();
 
+    private void PlayAll_Click(object sender, RoutedEventArgs e) => PlayRows(0);
+
+    private void PlayRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is PlaylistRow row) PlayRows(ViewModel.Rows.IndexOf(row));
+    }
+
+    private void PlayRows(int start)
+    {
+        if (start < 0 || ViewModel.Rows.Count == 0) return;
+        App.Player.Play(ViewModel.Rows.Select(r => PlayerItem.From(r.Track.Track)).ToList(), start);
+    }
+
+    /// <summary>Plays any M3U / M3U8 file. Songs that can't be found are skipped.</summary>
+    private async void PlayFile_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new Windows.Storage.Pickers.FileOpenPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.MusicLibrary };
+        picker.FileTypeFilter.Add(".m3u8");
+        picker.FileTypeFilter.Add(".m3u");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
+        var file = await picker.PickSingleFileAsync();
+        if (file is null) return;
+
+        var known = App.Library.AllTracks.GroupBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var items = await Task.Run(() => Tagr.Core.Playlists.PlaylistReader.ReadM3u(file.Path)
+            .Where(File.Exists)
+            .Select(p => known.TryGetValue(p, out var t) ? PlayerItem.From(t) : new PlayerItem(p, Path.GetFileNameWithoutExtension(p), ""))
+            .ToList());
+        if (items.Count == 0)
+        {
+            await new ContentDialog
+            {
+                Title = "Nothing to play",
+                Content = $"None of the songs in {file.Name} could be found on this PC.",
+                CloseButtonText = "OK",
+                XamlRoot = XamlRoot,
+            }.ShowAsync();
+            return;
+        }
+        App.Player.Play(items);
+    }
+
     private void Remove_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is PlaylistRow row) ViewModel.Remove(row);

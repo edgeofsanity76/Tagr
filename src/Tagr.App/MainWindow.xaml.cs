@@ -20,6 +20,13 @@ public sealed partial class MainWindow : Window
             _ = App.Library.RescanAsync();
     }
 
+    public ViewModels.PlayerViewModel Player => App.Player;
+
+    private void PlayPause_Click(object sender, RoutedEventArgs e) => Player.PlayPause();
+    private void Previous_Click(object sender, RoutedEventArgs e) => Player.Previous();
+    private void Next_Click(object sender, RoutedEventArgs e) => Player.Next();
+    private void Stop_Click(object sender, RoutedEventArgs e) => Player.Stop();
+
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var page = args.IsSettingsSelected

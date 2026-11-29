@@ -30,6 +30,11 @@ public partial class App : Application
 
     public static PlaylistsViewModel Playlists { get; } = new();
 
+    private static PlayerViewModel? _player;
+
+    /// <summary>The music player (bottom bar). Created on first use, on the UI thread.</summary>
+    public static PlayerViewModel Player => _player ??= new();
+
     public static MainWindow? MainWindow { get; private set; }
 
     public static void SaveSettings() => Store.Save(Settings);
