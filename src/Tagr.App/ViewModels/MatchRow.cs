@@ -49,8 +49,11 @@ public sealed class MatchRow : ObservableObject
             _ => HasChanges ? ReviewSection.Ready : ReviewSection.UpToDate,
         };
 
-        // Confident matches are ticked for you; anything uncertain waits for your decision.
-        _isAccepted = Section == ReviewSection.Ready;
+        // Confident matches are ticked for you. When several strong versions disagree, the closest one is picked and
+        // ticked too (the row stays under Needs your decision so you can check it). Weak matches are preselected
+        // but wait for you to tick them.
+        _isAccepted = Section == ReviewSection.Ready
+                      || (Section == ReviewSection.NeedsDecision && result.Suggested is { Score: >= MatchClassifier.ConfidentScore } && HasChanges);
     }
 
     public MatchResult Result { get; }

@@ -44,6 +44,47 @@ public class MatchingTests
     }
 
     [Fact]
+    public void Exact_title_beats_a_remaster_and_is_picked_automatically()
+    {
+        var track = new TrackFile("Blur - Song 2.mp3", TagData.Empty, new ParsedName("Blur", "Song 2", null));
+        var result = MatchClassifier.Classify(track, track.ToQuery(),
+        [
+            Candidate("Blur", "Song 2 (2012 Remaster)", "Blur (Special Edition)", 1997, "Rock"),
+            Candidate("Blur", "Song 2", "Blur", 1997, "Alternative"),
+        ]);
+
+        Assert.Equal(MatchStatus.Confident, result.Status);
+        Assert.Equal("Song 2", result.Suggested!.Tags.Title);
+    }
+
+    [Fact]
+    public void Closer_title_beats_an_earlier_year()
+    {
+        var track = new TrackFile("x.mp3", new TagData { Title = "Wonderwall", Artist = "Oasis" }, new ParsedName(null, "x", null));
+        var result = MatchClassifier.Classify(track, track.ToQuery(),
+        [
+            Candidate("Oasis", "Wonderwall - Remastered", "(What's the Story) Morning Glory?", 1995, "Rock"),
+            Candidate("Oasis", "Wonderwall", "Stop the Clocks", 2006, "Rock"),
+        ]);
+
+        Assert.Equal("Wonderwall", result.Suggested!.Tags.Title);
+    }
+
+    [Fact]
+    public void Album_already_on_the_file_picks_that_version()
+    {
+        var track = new TrackFile("x.mp3", new TagData { Title = "Wonderwall", Artist = "Oasis", Album = "Stop the Clocks" }, new ParsedName(null, "x", null));
+        var result = MatchClassifier.Classify(track, track.ToQuery(),
+        [
+            Candidate("Oasis", "Wonderwall", "(What's the Story) Morning Glory?", 1995, "Rock"),
+            Candidate("Oasis", "Wonderwall", "Stop the Clocks", 2006, "Britpop"),
+        ]);
+
+        Assert.Equal(MatchStatus.Confident, result.Status);
+        Assert.Equal("Stop the Clocks", result.Suggested!.Tags.Album);
+    }
+
+    [Fact]
     public void Unrelated_results_are_no_match()
     {
         var result = MatchClassifier.Classify(Track, Query, [Candidate("Metallica", "Enter Sandman")]);

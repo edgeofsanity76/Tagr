@@ -30,6 +30,37 @@ public static partial class MatchScorer
         return 0.65 * title + 0.35 * artist;
     }
 
+    /// <summary>
+    /// How literally a candidate matches the song, used to choose between candidates that <see cref="Score"/> rates equally.
+    /// Unlike <see cref="Score"/> it keeps bracketed text and version suffixes, so "Song 2" is closer to "Song 2" than to
+    /// "Song 2 (2012 Remaster)". The album only counts when the file already has one.
+    /// </summary>
+    public static double Closeness(TrackQuery query, TagData candidate)
+    {
+        var title = LiteralSimilarity(query.Title, candidate.Title);
+        var artist = string.IsNullOrWhiteSpace(query.Artist) ? title : LiteralSimilarity(query.Artist, candidate.Artist);
+        if (string.IsNullOrWhiteSpace(query.Album))
+            return 0.7 * title + 0.3 * artist;
+        var album = LiteralSimilarity(query.Album, candidate.Album);
+        return 0.55 * title + 0.25 * artist + 0.2 * album;
+    }
+
+    private static double LiteralSimilarity(string? a, string? b)
+    {
+        var x = Literal(a);
+        var y = Literal(b);
+        if (x.Length == 0 || y.Length == 0) return 0;
+        return x == y ? 1 : Dice(x, y);
+    }
+
+    /// <summary>Lower-case, no accents or punctuation, but every word kept (including bracketed ones).</summary>
+    private static string Literal(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        var s = RemoveDiacritics(value.ToLowerInvariant().Replace("&", " and "));
+        return NonAlphaNum().Replace(s, " ").Trim();
+    }
+
     /// <summary>Lower-cases, strips accents, brackets, "feat." credits, remaster suffixes and punctuation.</summary>
     public static string Normalize(string? value)
     {

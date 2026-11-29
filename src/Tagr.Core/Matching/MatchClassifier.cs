@@ -11,6 +11,9 @@ public static class MatchClassifier
     /// <summary>Candidates scoring within this of the best are treated as equally good.</summary>
     public const double TieMargin = 0.05;
 
+    /// <summary>How much closer (see <see cref="MatchScorer.Closeness"/>) one version must be to win a tie outright.</summary>
+    public const double ClosestMargin = 0.03;
+
     public static MatchResult Classify(TrackFile track, TrackQuery query, IEnumerable<MatchCandidate> candidates)
     {
         var scored = candidates
@@ -28,22 +31,35 @@ public static class MatchClassifier
         if (best < PlausibleScore)
             return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "Nothing close enough was found.");
 
-        // Equally good candidates. Prefer the earliest release so the year is the original one.
-        var ties = scored.Where(c => c.Score >= best - TieMargin).ToList();
-        var suggested = ties.OrderBy(c => c.Tags.Year ?? uint.MaxValue).First();
+        // Equally good candidates (for example the same song on an album, a remaster and a compilation).
+        // Pick the one closest to the file as written (exact title, same artist and album), then the earliest release
+        // so the year is the original one.
+        var ties = scored.Where(c => c.Score >= best - TieMargin)
+            .Select(c => (Candidate: c, Closeness: MatchScorer.Closeness(query, c.Tags)))
+            .OrderByDescending(t => t.Closeness)
+            .ThenBy(t => t.Candidate.Tags.Year ?? uint.MaxValue)
+            .ToList();
+        var suggested = ties[0].Candidate;
         var index = scored.IndexOf(suggested);
 
         if (best < ConfidentScore)
             return new MatchResult(track, query, scored, MatchStatus.NeedsDecision, index, "Closest match isn't a confident fit.");
 
+        var tied = ties.Select(t => t.Candidate).ToList();
         var conflicts = new List<string>();
-        if (ties.Select(c => MatchScorer.Normalize(c.Tags.Artist)).Distinct().Count() > 1) conflicts.Add("artist");
-        if (ties.Select(c => c.Tags.Year).Where(y => y is not null).Distinct().Count() > 1) conflicts.Add("year");
-        if (ties.Select(c => c.Tags.Genre?.ToLowerInvariant()).Where(g => g is not null).Distinct().Count() > 1) conflicts.Add("genre");
+        if (tied.Select(c => MatchScorer.Normalize(c.Tags.Artist)).Distinct().Count() > 1) conflicts.Add("artist");
+        if (tied.Select(c => c.Tags.Year).Where(y => y is not null).Distinct().Count() > 1) conflicts.Add("year");
+        if (tied.Select(c => c.Tags.Genre?.ToLowerInvariant()).Where(g => g is not null).Distinct().Count() > 1) conflicts.Add("genre");
 
-        return conflicts.Count > 0
-            ? new MatchResult(track, query, scored, MatchStatus.NeedsDecision, index,
-                $"Matches disagree on {string.Join(" and ", conflicts)}.")
-            : new MatchResult(track, query, scored, MatchStatus.Confident, index, "Confident match.");
+        if (conflicts.Count == 0)
+            return new MatchResult(track, query, scored, MatchStatus.Confident, index, "Confident match.");
+
+        // One version is clearly closer to the file than the rest: take it.
+        if (ties.Count > 1 && ties[0].Closeness - ties[1].Closeness >= ClosestMargin)
+            return new MatchResult(track, query, scored, MatchStatus.Confident, index,
+                $"Picked the closest of {ties.Count} versions (they disagree on {string.Join(" and ", conflicts)}).");
+
+        return new MatchResult(track, query, scored, MatchStatus.NeedsDecision, index,
+            $"Matches disagree on {string.Join(" and ", conflicts)}. Picked the earliest release.");
     }
 }
