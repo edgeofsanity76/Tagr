@@ -1,0 +1,103 @@
+using Tagr.Core.Matching;
+using Tagr.Core.Models;
+
+namespace Tagr.Core.Tests;
+
+public class MatchingTests
+{
+    private static readonly TrackFile Track = new("x.mp3", new TagData { Title = "Wonderwall", Artist = "Oasis" }, new ParsedName(null, "x", null));
+    private static readonly TrackQuery Query = Track.ToQuery();
+
+    private static MatchCandidate Candidate(string artist, string title, string? album = null, uint? year = null, string? genre = null) =>
+        new("test", null, new TagData { Artist = artist, Title = title, Album = album, Year = year, Genre = genre });
+
+    [Theory]
+    [InlineData("Wonderwall (Remastered)", "wonderwall")]
+    [InlineData("Wonderwall - 2014 Remaster", "wonderwall")]
+    [InlineData("The Beatles", "beatles")]
+    [InlineData("Beyoncé", "beyonce")]
+    [InlineData("Simon & Garfunkel", "simon and garfunkel")]
+    [InlineData("Crazy in Love feat. Jay-Z", "crazy in love")]
+    public void Normalize_ignores_noise(string input, string expected) =>
+        Assert.Equal(expected, MatchScorer.Normalize(input));
+
+    [Fact]
+    public void Exact_match_is_confident()
+    {
+        var result = MatchClassifier.Classify(Track, Query, [Candidate("Oasis", "Wonderwall", "(What's the Story) Morning Glory?", 1995, "Rock")]);
+
+        Assert.Equal(MatchStatus.Confident, result.Status);
+        Assert.Equal(1995u, result.Suggested!.Tags.Year);
+    }
+
+    [Fact]
+    public void Same_song_with_different_years_needs_a_decision_and_suggests_the_earliest()
+    {
+        var result = MatchClassifier.Classify(Track, Query,
+        [
+            Candidate("Oasis", "Wonderwall", "Stop the Clocks", 2006, "Rock"),
+            Candidate("Oasis", "Wonderwall", "(What's the Story) Morning Glory?", 1995, "Rock"),
+        ]);
+
+        Assert.Equal(MatchStatus.NeedsDecision, result.Status);
+        Assert.Equal(1995u, result.Suggested!.Tags.Year);
+    }
+
+    [Fact]
+    public void Exact_title_beats_a_remaster_and_is_picked_automatically()
+    {
+        var track = new TrackFile("Blur - Song 2.mp3", TagData.Empty, new ParsedName("Blur", "Song 2", null));
+        var result = MatchClassifier.Classify(track, track.ToQuery(),
+        [
+            Candidate("Blur", "Song 2 (2012 Remaster)", "Blur (Special Edition)", 1997, "Rock"),
+            Candidate("Blur", "Song 2", "Blur", 1997, "Alternative"),
+        ]);
+
+        Assert.Equal(MatchStatus.Confident, result.Status);
+        Assert.Equal("Song 2", result.Suggested!.Tags.Title);
+    }
+
+    [Fact]
+    public void Closer_title_beats_an_earlier_year()
+    {
+        var track = new TrackFile("x.mp3", new TagData { Title = "Wonderwall", Artist = "Oasis" }, new ParsedName(null, "x", null));
+        var result = MatchClassifier.Classify(track, track.ToQuery(),
+        [
+            Candidate("Oasis", "Wonderwall - Remastered", "(What's the Story) Morning Glory?", 1995, "Rock"),
+            Candidate("Oasis", "Wonderwall", "Stop the Clocks", 2006, "Rock"),
+        ]);
+
+        Assert.Equal("Wonderwall", result.Suggested!.Tags.Title);
+    }
+
+    [Fact]
+    public void Album_already_on_the_file_picks_that_version()
+    {
+        var track = new TrackFile("x.mp3", new TagData { Title = "Wonderwall", Artist = "Oasis", Album = "Stop the Clocks" }, new ParsedName(null, "x", null));
+        var result = MatchClassifier.Classify(track, track.ToQuery(),
+        [
+            Candidate("Oasis", "Wonderwall", "(What's the Story) Morning Glory?", 1995, "Rock"),
+            Candidate("Oasis", "Wonderwall", "Stop the Clocks", 2006, "Britpop"),
+        ]);
+
+        Assert.Equal(MatchStatus.Confident, result.Status);
+        Assert.Equal("Stop the Clocks", result.Suggested!.Tags.Album);
+    }
+
+    [Fact]
+    public void Unrelated_results_are_no_match()
+    {
+        var result = MatchClassifier.Classify(Track, Query, [Candidate("Metallica", "Enter Sandman")]);
+
+        Assert.Equal(MatchStatus.NoMatch, result.Status);
+        Assert.Null(result.Suggested);
+    }
+
+    [Fact]
+    public void Wrong_artist_is_not_confident()
+    {
+        var result = MatchClassifier.Classify(Track, Query, [Candidate("Ryan Adams", "Wonderwall", "Love Is Hell", 2004)]);
+
+        Assert.NotEqual(MatchStatus.Confident, result.Status);
+    }
+}

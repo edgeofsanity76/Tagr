@@ -30,6 +30,7 @@
             SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="LibraryItem" Content="Library" Tag="library" Icon="Audio" />
+                <NavigationViewItem Content="Match &amp; update" Tag="review" Icon="Sync" />
             </NavigationView.MenuItems>
             <Frame x:Name="ContentFrame" />
         </NavigationView>

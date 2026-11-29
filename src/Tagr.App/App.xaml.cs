@@ -20,6 +20,8 @@ public partial class App : Application
 
     public static LibraryViewModel Library { get; } = new();
 
+    public static ReviewViewModel Review { get; } = new();
+
     public static MainWindow? MainWindow { get; private set; }
 
     public static void SaveSettings() => Store.Save(Settings);

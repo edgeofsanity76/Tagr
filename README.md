@@ -9,11 +9,24 @@ Built with C# on .NET 10 and WinUI 3.
 | Step | What | State |
 | --- | --- | --- |
 | 1 | App shell, parallel library scanner, provider settings, CI build | Done |
-| 2 | Matching engine: look up every track, score matches, ask when unsure | Next |
-| 3 | Review current vs proposed tags, write with Overwrite / Fill in, undo log | Planned |
+| 2 | Matching engine: look up every track, score matches, ask when unsure | Done |
+| 3 | Review current vs proposed tags, write with Overwrite / Fill in, undo log | Done |
 | 4 | Polish: genre fallback, more providers, persisted window state | Planned |
 | 5 | Playlist export: Rekordbox XML and M3U | Planned |
 | 6 | Optional: write a Rekordbox USB stick directly (export.pdb), no Rekordbox needed | Investigating |
+
+## Using it
+
+1. **Library**: press **Add folder** for each folder that holds music (remove one with its ×). Tagr scans them all in parallel and flags tracks with missing tags. Folders are remembered.
+2. **Match & update**: choose a **Library** (one folder or all of them) and press **Look up tracks**. Each song is searched by its tags, or by its file name when the tags are empty.
+   - **Ready to update**: one confident match. These are ticked for you.
+   - **Needs your decision**: matches disagree (for example the same song on an album and a compilation with different years) or the match is weak. Pick the right one from the drop-down.
+   - **No match**: nothing close was found.
+   - Results appear as each track is looked up. Click the Artist, Album, Year, Genre or Status heading (or use **Group by**) to group the list.
+   - Click any Title, Artist, Album, Year or Genre cell to type a value yourself. Typed values win over the match and tick the row. Nothing is written until **Apply**.
+   - Filter by tag: choose a tag (or Any tag), then *contains*, *is*, *is empty* or *is not empty*. **Accept all** and **Clear all** only affect the tracks shown.
+3. Choose **Update** (fill in missing tags only) or **Overwrite** (replace existing tags), then press **Apply**. Nothing is written before that.
+4. **Undo last update** puts the files back as they were. Undo history is kept in `%LocalAppData%\Tagr\undo`.
 
 ## Metadata providers
 

@@ -14,11 +14,17 @@ public sealed partial class MainWindow : Window
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
 
         Nav.SelectedItem = LibraryItem;
+
+        // Load the saved library folders straight away.
+        if (App.Library.HasFolders)
+            _ = App.Library.RescanAsync();
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        var page = args.IsSettingsSelected ? typeof(SettingsPage) : typeof(LibraryPage);
+        var page = args.IsSettingsSelected
+            ? typeof(SettingsPage)
+            : (args.SelectedItem as NavigationViewItem)?.Tag as string == "review" ? typeof(ReviewPage) : typeof(LibraryPage);
         if (ContentFrame.CurrentSourcePageType != page)
             ContentFrame.Navigate(page);
     }

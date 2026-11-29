@@ -20,11 +20,11 @@
 
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="When writing tags" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="Choose whether matched values replace tags that are already set." Opacity="0.7" TextWrapping="Wrap" />
+                    <TextBlock Text="Existing tags" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Text="Whether an online match may replace tags a file already has. Values you type in are always used. You can also change this on the Match &amp; update page." Opacity="0.7" TextWrapping="Wrap" />
                     <RadioButtons x:Name="WriteModeButtons" SelectionChanged="WriteMode_SelectionChanged">
-                        <x:String>Fill in missing tags only (keep what's already there)</x:String>
-                        <x:String>Overwrite existing tags with matched values</x:String>
+                        <x:String>Keep them (only fill in blanks)</x:String>
+                        <x:String>Replace them with the match</x:String>
                     </RadioButtons>
                 </StackPanel>
             </Border>
