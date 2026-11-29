@@ -46,24 +46,29 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <ToggleSwitch Header="Which tracks"
+                <ComboBox Header="Library" MinWidth="240" MaxWidth="360"
+                          ItemsSource="{x:Bind ViewModel.LibraryOptions, Mode=OneWay}"
+                          SelectedIndex="{x:Bind ViewModel.SelectedLibraryIndex, Mode=TwoWay}"
+                          IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                <ToggleSwitch Grid.Column="1" Header="Which tracks"
                               OnContent="Only tracks with missing tags" OffContent="Every track in the library"
                               IsOn="{x:Bind ViewModel.OnlyIncomplete, Mode=TwoWay}" />
-                <ToggleSwitch Grid.Column="1" Header="When applying"
+                <ToggleSwitch Grid.Column="2" Header="When applying"
                               OffContent="Update: fill in missing tags only" OnContent="Overwrite existing tags"
                               IsOn="{x:Bind ViewModel.IsOverwrite, Mode=TwoWay}" />
-                <Button Grid.Column="3" VerticalAlignment="Center" Click="Undo_Click"
+                <Button Grid.Column="4" VerticalAlignment="Center" Click="Undo_Click"
                         IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE7A7;" FontSize="14" />
                         <TextBlock Text="Undo last update" />
                     </StackPanel>
                 </Button>
-                <Button Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource AccentButtonStyle}"
+                <Button Grid.Column="5" VerticalAlignment="Center" Style="{StaticResource AccentButtonStyle}"
                         Click="Apply_Click" IsEnabled="{x:Bind ViewModel.CanApply, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE74E;" FontSize="14" />

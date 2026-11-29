@@ -17,6 +17,10 @@ public sealed class ReviewViewModel : ObservableObject
     private double _progressValue;
     private string _statusText = "Look up your library online to fix missing or wrong tags.";
     private bool _onlyIncomplete = true;
+    private IReadOnlyList<string> _libraryOptions = [AllLibraries];
+    private int _selectedLibraryIndex;
+
+    private const string AllLibraries = "All library folders";
 
     public IReadOnlyList<MatchRow> VisibleRows { get => _visibleRows; private set => SetProperty(ref _visibleRows, value); }
 
@@ -39,6 +43,24 @@ public sealed class ReviewViewModel : ObservableObject
     public double ProgressValue { get => _progressValue; private set => SetProperty(ref _progressValue, value); }
 
     public string StatusText { get => _statusText; private set => SetProperty(ref _statusText, value); }
+
+    /// <summary>"All library folders" followed by each library folder.</summary>
+    public IReadOnlyList<string> LibraryOptions { get => _libraryOptions; private set => SetProperty(ref _libraryOptions, value); }
+
+    public int SelectedLibraryIndex { get => _selectedLibraryIndex; set => SetProperty(ref _selectedLibraryIndex, value); }
+
+    /// <summary>The chosen library folder, or null for all of them.</summary>
+    private string? SelectedFolder =>
+        _selectedLibraryIndex > 0 && _selectedLibraryIndex < _libraryOptions.Count ? _libraryOptions[_selectedLibraryIndex] : null;
+
+    /// <summary>Re-reads the folder list from the Library page, keeping the current choice if it still exists.</summary>
+    public void RefreshLibraries()
+    {
+        var current = SelectedFolder;
+        LibraryOptions = [AllLibraries, .. App.Library.Folders];
+        var index = current is null ? 0 : LibraryOptions.ToList().FindIndex(o => string.Equals(o, current, StringComparison.OrdinalIgnoreCase));
+        SelectedLibraryIndex = Math.Max(0, index);
+    }
 
     /// <summary>Only look up tracks that have missing tags (much faster on a big library).</summary>
     public bool OnlyIncomplete { get => _onlyIncomplete; set => SetProperty(ref _onlyIncomplete, value); }
@@ -71,14 +93,18 @@ public sealed class ReviewViewModel : ObservableObject
 
     public async Task MatchAsync()
     {
-        var tracks = App.Library.AllTracks
+        var folder = SelectedFolder;
+        var inLibrary = App.Library.AllTracks.Where(t => folder is null || IsInFolder(t.Path, folder)).ToList();
+        var tracks = inLibrary
             .Where(t => !t.HasError && (!OnlyIncomplete || t.Current.MissingFields().Count > 0))
             .ToList();
 
         if (tracks.Count == 0)
         {
-            StatusText = App.Library.AllTracks.Count == 0
-                ? "Your library is empty. Add a folder on the Library page first."
+            StatusText = inLibrary.Count == 0
+                ? folder is null
+                    ? "Your library is empty. Add a folder on the Library page first."
+                    : "No tracks found in that folder. Try Rescan on the Library page."
                 : "Every track already has all its key tags. Turn off \"Only tracks with missing tags\" to check them all.";
             return;
         }
@@ -238,6 +264,12 @@ public sealed class ReviewViewModel : ObservableObject
         OnPropertyChanged(nameof(ApplyText));
         OnPropertyChanged(nameof(CanApply));
         OnPropertyChanged(nameof(CanUndo));
+    }
+
+    private static bool IsInFolder(string path, string folder)
+    {
+        var root = folder.EndsWith(Path.DirectorySeparatorChar) ? folder : folder + Path.DirectorySeparatorChar;
+        return path.StartsWith(root, StringComparison.OrdinalIgnoreCase);
     }
 
     private int Count(ReviewSection section) => _rows.Count(r => r.Section == section);

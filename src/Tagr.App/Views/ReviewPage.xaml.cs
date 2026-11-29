@@ -16,6 +16,12 @@ public sealed partial class ReviewPage : Page
 
     public ReviewViewModel ViewModel => App.Review;
 
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        ViewModel.RefreshLibraries(); // folders may have been added or removed on the Library page
+    }
+
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         // After a lookup the view model picks the most useful list; reflect that in the tabs.
