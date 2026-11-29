@@ -12,5 +12,6 @@ public sealed class AppSettings
     /// <summary>How many files are read or matched at the same time.</summary>
     public int MaxParallelism { get; set; } = Math.Clamp(Environment.ProcessorCount, 2, 16);
 
-    public string? LastFolder { get; set; }
+    /// <summary>The music folders that make up the library.</summary>
+    public List<string> LibraryFolders { get; set; } = [];
 }

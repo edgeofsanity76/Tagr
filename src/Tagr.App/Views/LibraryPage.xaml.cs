@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Tagr.App.ViewModels;
-using Windows.Storage.Pickers;
 
 namespace Tagr.App.Views;
 
@@ -14,22 +13,20 @@ public sealed partial class LibraryPage : Page
 
     public LibraryViewModel ViewModel => App.Library;
 
-    private async void ChooseFolder_Click(object sender, RoutedEventArgs e)
+    private async void AddFolder_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.MusicLibrary };
-        picker.FileTypeFilter.Add("*");
-
-        // Unpackaged WinUI apps must tell the picker which window owns it.
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
-
-        var folder = await picker.PickSingleFolderAsync();
-        if (folder is null) return;
-
-        App.Settings.LastFolder = folder.Path;
-        App.SaveSettings();
-        await ViewModel.ScanAsync(folder.Path);
+        var folder = await FolderPickerHelper.PickAsync();
+        if (folder is not null)
+            await ViewModel.AddFolderAsync(folder);
     }
+
+    private async void RemoveFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is string folder)
+            await ViewModel.RemoveFolderAsync(folder);
+    }
+
+    private async void Rescan_Click(object sender, RoutedEventArgs e) => await ViewModel.RescanAsync();
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
 

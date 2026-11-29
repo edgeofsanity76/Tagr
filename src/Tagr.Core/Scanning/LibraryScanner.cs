@@ -14,8 +14,16 @@ public sealed class LibraryScanner
         AttributesToSkip = FileAttributes.System | FileAttributes.Hidden,
     };
 
-    public async Task<IReadOnlyList<TrackFile>> ScanAsync(
+    public Task<IReadOnlyList<TrackFile>> ScanAsync(
         string rootFolder,
+        int maxParallelism,
+        IProgress<ScanProgress>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        ScanAsync([rootFolder], maxParallelism, progress, cancellationToken);
+
+    /// <summary>Scans several library folders. A file under two overlapping folders is only read once.</summary>
+    public async Task<IReadOnlyList<TrackFile>> ScanAsync(
+        IReadOnlyList<string> rootFolders,
         int maxParallelism,
         IProgress<ScanProgress>? progress = null,
         CancellationToken cancellationToken = default)
@@ -23,7 +31,11 @@ public sealed class LibraryScanner
         progress?.Report(new ScanProgress(0, 0));
 
         var paths = await Task.Run(
-            () => Directory.EnumerateFiles(rootFolder, "*.mp3", Enumeration).ToList(),
+            () => rootFolders
+                .Where(Directory.Exists)
+                .SelectMany(root => Directory.EnumerateFiles(root, "*.mp3", Enumeration))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList(),
             cancellationToken);
 
         var results = new ConcurrentBag<TrackFile>();

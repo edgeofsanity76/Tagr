@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Tagr.App.Views.ReviewPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Tagr.App.ViewModels"
+    NavigationCacheMode="Required">
+
+    <Grid Padding="32,8,32,24" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="2">
+                <TextBlock Text="Match &amp; update" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" Opacity="0.7" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Click="Cancel_Click"
+                    Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">Cancel</Button>
+            <Button Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource AccentButtonStyle}"
+                    Click="Match_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE721;" FontSize="14" />
+                    <TextBlock Text="Look up tracks" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <ProgressBar Grid.Row="1" Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}"
+                     Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+
+        <!-- Options and actions -->
+        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="16,8,16,8">
+            <Grid ColumnSpacing="24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ToggleSwitch Header="Which tracks"
+                              OnContent="Only tracks with missing tags" OffContent="Every track in the library"
+                              IsOn="{x:Bind ViewModel.OnlyIncomplete, Mode=TwoWay}" />
+                <ToggleSwitch Grid.Column="1" Header="When applying"
+                              OffContent="Update: fill in missing tags only" OnContent="Overwrite existing tags"
+                              IsOn="{x:Bind ViewModel.IsOverwrite, Mode=TwoWay}" />
+                <Button Grid.Column="3" VerticalAlignment="Center" Click="Undo_Click"
+                        IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+                        <TextBlock Text="Undo last update" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource AccentButtonStyle}"
+                        Click="Apply_Click" IsEnabled="{x:Bind ViewModel.CanApply, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE74E;" FontSize="14" />
+                        <TextBlock Text="{x:Bind ViewModel.ApplyText, Mode=OneWay}" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Sections -->
+        <Grid Grid.Row="3" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <SelectorBar x:Name="Sections" SelectionChanged="Sections_SelectionChanged">
+                <SelectorBarItem Text="{x:Bind ViewModel.DecisionHeader, Mode=OneWay}" />
+                <SelectorBarItem Text="{x:Bind ViewModel.ReadyHeader, Mode=OneWay}" />
+                <SelectorBarItem Text="{x:Bind ViewModel.NoMatchHeader, Mode=OneWay}" />
+                <SelectorBarItem Text="{x:Bind ViewModel.UpToDateHeader, Mode=OneWay}" />
+            </SelectorBar>
+            <Button Grid.Column="1" VerticalAlignment="Center" Click="AcceptAll_Click"
+                    ToolTipService.ToolTip="Tick every track in this list that has a suggested match">Accept all</Button>
+            <Button Grid.Column="2" VerticalAlignment="Center" Click="ClearAll_Click">Clear all</Button>
+        </Grid>
+
+        <!-- Results -->
+        <Border Grid.Row="4" Style="{StaticResource CardStyle}" Padding="0">
+            <Grid>
+                <ListView Padding="0,4,0,4" SelectionMode="None" ItemsSource="{x:Bind ViewModel.VisibleRows, Mode=OneWay}">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MatchRow">
+                            <Grid Padding="0,10,0,10" ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="3*" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox MinWidth="0" VerticalAlignment="Top"
+                                          IsChecked="{x:Bind IsAccepted, Mode=TwoWay}"
+                                          IsEnabled="{x:Bind HasCandidates}"
+                                          ToolTipService.ToolTip="Apply this match" />
+                                <StackPanel Grid.Column="1" Spacing="2" ToolTipService.ToolTip="{x:Bind Track.Path}">
+                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Reason}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="6">
+                                    <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Choose the right song"
+                                              ItemsSource="{x:Bind CandidateLabels}"
+                                              SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}"
+                                              Visibility="{x:Bind HasCandidates}" />
+                                    <TextBlock Text="{x:Bind ChangesText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                               TextWrapping="Wrap" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="460"
+                            Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}">
+                    <FontIcon Glyph="&#xE721;" FontSize="48" Opacity="0.4" />
+                    <TextBlock Text="Nothing looked up yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                    <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.7"
+                               Text="Look up tracks searches your chosen provider for each song. Confident matches are ticked for you; anything unclear waits for your decision. Nothing is written until you press Apply." />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>
