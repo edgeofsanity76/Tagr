@@ -20,11 +20,23 @@ public sealed partial class MainWindow : Window
             _ = App.Library.RescanAsync();
     }
 
+    public ViewModels.PlayerViewModel Player => App.Player;
+
+    private void PlayPause_Click(object sender, RoutedEventArgs e) => Player.PlayPause();
+    private void Previous_Click(object sender, RoutedEventArgs e) => Player.Previous();
+    private void Next_Click(object sender, RoutedEventArgs e) => Player.Next();
+    private void Stop_Click(object sender, RoutedEventArgs e) => Player.Stop();
+
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var page = args.IsSettingsSelected
             ? typeof(SettingsPage)
-            : (args.SelectedItem as NavigationViewItem)?.Tag as string == "review" ? typeof(ReviewPage) : typeof(LibraryPage);
+            : ((args.SelectedItem as NavigationViewItem)?.Tag as string) switch
+            {
+                "review" => typeof(ReviewPage),
+                "playlists" => typeof(PlaylistsPage),
+                _ => typeof(LibraryPage),
+            };
         if (ContentFrame.CurrentSourcePageType != page)
             ContentFrame.Navigate(page);
     }

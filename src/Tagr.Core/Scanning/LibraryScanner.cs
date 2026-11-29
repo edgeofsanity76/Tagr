@@ -66,7 +66,8 @@ public sealed class LibraryScanner
         var parsed = FileNameParser.Parse(path);
         try
         {
-            using var file = TagLib.File.Create(path, TagLib.ReadStyle.None);
+            // Average reads the audio header too (for the length) without decoding the whole file.
+            using var file = TagLib.File.Create(path, TagLib.ReadStyle.Average);
             var tag = file.Tag;
             var tags = new TagData
             {
@@ -78,7 +79,8 @@ public sealed class LibraryScanner
                 Genre = Clean(tag.FirstGenre),
                 TrackNumber = tag.Track == 0 ? null : tag.Track,
             };
-            return new TrackFile(path, tags, parsed);
+            var length = file.Properties?.Duration ?? TimeSpan.Zero;
+            return new TrackFile(path, tags, parsed, Duration: length > TimeSpan.Zero ? length : null);
         }
         catch (Exception ex) when (ex is TagLib.CorruptFileException or TagLib.UnsupportedFormatException or IOException or UnauthorizedAccessException)
         {

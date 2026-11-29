@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using Microsoft.UI.Dispatching;
 using Tagr.Core.Matching;
 using Tagr.Core.Models;
+using Tagr.Core.Playlists;
 using Tagr.Core.Scanning;
 using Tagr.Core.Tagging;
 
@@ -154,7 +155,23 @@ public sealed class ReviewViewModel : ObservableObject
 
     public string StatusText { get => _statusText; private set => SetProperty(ref _statusText, value); }
 
-    /// <summary>"All library folders" followed by each library folder.</summary>
+    /// <summary>What Match &amp; update works on: the whole library, one folder, or the songs in a playlist.</summary>
+    private sealed record Scope(ScopeKind Kind, string Label, string? Value = null)
+    {
+        public string Key => $"{Kind}|{Value}";
+    }
+
+    private enum ScopeKind { All, Folder, CurrentPlaylist, PlaylistFile, Browse }
+
+    private IReadOnlyList<Scope> _scopes = [new(ScopeKind.All, AllLibraries)];
+
+    /// <summary>Raised when "Open a playlist file…" is chosen; the page shows a file picker and calls <see cref="AddPlaylistFile"/>.</summary>
+    public event EventHandler? BrowseForPlaylistRequested;
+
+    /// <summary>
+    /// "All library folders", each library folder, the playlist on the Playlists tab, recently opened playlist files,
+    /// and "Open a playlist file…".
+    /// </summary>
     public IReadOnlyList<string> LibraryOptions { get => _libraryOptions; private set => SetProperty(ref _libraryOptions, value); }
 
     public int SelectedLibraryIndex
@@ -162,34 +179,77 @@ public sealed class ReviewViewModel : ObservableObject
         get => _selectedLibraryIndex;
         set
         {
-            var before = SelectedFolder;
-            if (!SetProperty(ref _selectedLibraryIndex, value) || _refreshingLibraries) return;
-            if (string.Equals(before, SelectedFolder, StringComparison.OrdinalIgnoreCase)) return;
+            if (value < 0 || value >= _scopes.Count) return;
+            if (_scopes[value].Kind == ScopeKind.Browse && !_refreshingLibraries)
+            {
+                // Not a real choice: ask for a file, and keep the current choice until one is picked.
+                OnPropertyChanged();
+                BrowseForPlaylistRequested?.Invoke(this, EventArgs.Empty);
+                return;
+            }
 
-            // Results from another folder must not stay on screen, or Apply would write them.
+            var before = SelectedScope;
+            if (!SetProperty(ref _selectedLibraryIndex, value) || _refreshingLibraries) return;
+            if (before.Key.Equals(SelectedScope.Key, StringComparison.OrdinalIgnoreCase)) return;
+
+            // Results from another folder or playlist must not stay on screen, or Apply would write them.
             if (_rows.Count > 0)
             {
                 SetRows([]);
-                StatusText = "Library changed. Press Look up tracks to search this folder.";
+                StatusText = "Changed what to look up. Press Look up tracks to start.";
             }
-            App.Settings.MatchFolder = SelectedFolder;
-            App.SaveSettings();
+            Remember(SelectedScope);
         }
     }
 
-    /// <summary>The chosen library folder, or null for all of them.</summary>
-    private string? SelectedFolder =>
-        _selectedLibraryIndex > 0 && _selectedLibraryIndex < _libraryOptions.Count ? _libraryOptions[_selectedLibraryIndex] : null;
+    private Scope SelectedScope =>
+        _selectedLibraryIndex >= 0 && _selectedLibraryIndex < _scopes.Count ? _scopes[_selectedLibraryIndex] : _scopes[0];
 
-    /// <summary>Re-reads the folder list from the Library page, keeping the current choice if it still exists.</summary>
+    /// <summary>Adds a playlist file to the list (and the recent list) and selects it.</summary>
+    public void AddPlaylistFile(string path)
+    {
+        var recent = App.Settings.RecentPlaylistFiles;
+        recent.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        recent.Insert(0, path);
+        if (recent.Count > 5) recent.RemoveRange(5, recent.Count - 5);
+        App.SaveSettings();
+
+        RefreshLibraries();
+        var index = _scopes.ToList().FindIndex(s => s.Kind == ScopeKind.PlaylistFile && string.Equals(s.Value, path, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0) SelectedLibraryIndex = index;
+    }
+
+    private static void Remember(Scope scope)
+    {
+        App.Settings.MatchFolder = scope.Kind == ScopeKind.Folder ? scope.Value : null;
+        App.Settings.MatchPlaylistFile = scope.Kind == ScopeKind.PlaylistFile ? scope.Value : null;
+        App.SaveSettings();
+    }
+
+    /// <summary>Re-reads folders, the current playlist and recent playlist files, keeping the current choice if it still exists.</summary>
     public void RefreshLibraries()
     {
-        var current = SelectedFolder ?? App.Settings.MatchFolder;
+        var current = _scopes.Count > 1 || _selectedLibraryIndex > 0
+            ? SelectedScope
+            : App.Settings.MatchPlaylistFile is { } file ? new Scope(ScopeKind.PlaylistFile, "", file)
+            : App.Settings.MatchFolder is { } folder ? new Scope(ScopeKind.Folder, "", folder)
+            : _scopes[0];
+
+        var scopes = new List<Scope> { new(ScopeKind.All, AllLibraries) };
+        scopes.AddRange(App.Library.Folders.Select(f => new Scope(ScopeKind.Folder, f, f)));
+        if (App.Playlists.Rows.Count > 0)
+            scopes.Add(new(ScopeKind.CurrentPlaylist, $"Playlist: {App.Playlists.SafeName} ({App.Playlists.Rows.Count:N0} songs)"));
+        scopes.AddRange(App.Settings.RecentPlaylistFiles.Where(File.Exists)
+            .Select(p => new Scope(ScopeKind.PlaylistFile, $"Playlist file: {Path.GetFileName(p)}", p)));
+        scopes.Add(new(ScopeKind.Browse, "Open a playlist file…"));
+
         _refreshingLibraries = true;
         try
         {
-            LibraryOptions = [AllLibraries, .. App.Library.Folders];
-            var index = current is null ? 0 : LibraryOptions.ToList().FindIndex(o => string.Equals(o, current, StringComparison.OrdinalIgnoreCase));
+            _scopes = scopes;
+            LibraryOptions = scopes.Select(s => s.Label).ToList();
+            var index = scopes.FindIndex(s => s.Key.Equals(current.Key, StringComparison.OrdinalIgnoreCase));
+            _selectedLibraryIndex = -1; // make sure the picker is told, even if the number is the same
             SelectedLibraryIndex = Math.Max(0, index);
         }
         finally
@@ -197,10 +257,56 @@ public sealed class ReviewViewModel : ObservableObject
             _refreshingLibraries = false;
         }
 
-        // A folder removed on the Library page takes its results with it.
-        if (current is not null && SelectedFolder is null && _rows.Count > 0)
+        // A folder or playlist that has gone takes its results with it.
+        if (current.Kind != ScopeKind.All && SelectedScope.Kind == ScopeKind.All && _rows.Count > 0)
             SetRows([]);
     }
+
+    /// <summary>The tracks to look up for the current choice, and a name for it in messages.</summary>
+    private async Task<(List<TrackFile> Tracks, string Name)> TracksInScopeAsync()
+    {
+        var scope = SelectedScope;
+        var library = App.Library.AllTracks;
+        switch (scope.Kind)
+        {
+            case ScopeKind.Folder:
+                return (library.Where(t => IsInFolder(t.Path, scope.Value!)).ToList(), "that folder");
+
+            case ScopeKind.CurrentPlaylist:
+                return (await FromPathsAsync(App.Playlists.Rows.Select(r => r.Path).ToList(), library), "the playlist");
+
+            case ScopeKind.PlaylistFile:
+                IReadOnlyList<string> paths;
+                try
+                {
+                    paths = PlaylistReader.ReadM3u(scope.Value!);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    StatusText = $"Couldn't read {Path.GetFileName(scope.Value)}: {ex.Message}";
+                    return ([], "the playlist file");
+                }
+                return (await FromPathsAsync(paths, library), "the playlist file");
+
+            default:
+                return (library.ToList(), "your library");
+        }
+    }
+
+    /// <summary>
+    /// The playlist's songs, in playlist order. Songs in the library use what was scanned; MP3s outside the library
+    /// folders are read from disk so they can be tagged too. Missing files are skipped.
+    /// </summary>
+    private static Task<List<TrackFile>> FromPathsAsync(IReadOnlyList<string> paths, IReadOnlyList<TrackFile> library) => Task.Run(() =>
+    {
+        var byPath = library.GroupBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        return paths.Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(p => byPath.TryGetValue(p, out var t) ? t
+                : p.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) && File.Exists(p) ? LibraryScanner.ReadTrack(p)
+                : null)
+            .OfType<TrackFile>()
+            .ToList();
+    });
 
     /// <summary>Only look up tracks that have missing tags (much faster on a big library).</summary>
     public bool OnlyIncomplete
@@ -244,19 +350,22 @@ public sealed class ReviewViewModel : ObservableObject
 
     public async Task MatchAsync()
     {
-        var folder = SelectedFolder;
-        var inLibrary = App.Library.AllTracks.Where(t => folder is null || IsInFolder(t.Path, folder)).ToList();
+        var (inLibrary, scopeName) = await TracksInScopeAsync();
         var tracks = inLibrary
             .Where(t => !t.HasError && (!OnlyIncomplete || t.Current.MissingFields().Count > 0))
             .ToList();
 
         if (tracks.Count == 0)
         {
+            if (StatusText.StartsWith("Couldn't read", StringComparison.Ordinal)) return;
             StatusText = inLibrary.Count == 0
-                ? folder is null
-                    ? "Your library is empty. Add a folder on the Library page first."
-                    : "No tracks found in that folder. Try Rescan on the Library page."
-                : "Every track already has all its key tags. Set Look up to \"All tracks\" to check them all.";
+                ? SelectedScope.Kind switch
+                {
+                    ScopeKind.All => "Your library is empty. Add a folder on the Library page first.",
+                    ScopeKind.Folder => "No tracks found in that folder. Try Rescan on the Library page.",
+                    _ => $"None of the songs in {scopeName} could be found. They may have been moved or deleted.",
+                }
+                : $"Every track in {scopeName} already has all its key tags. Set Look up to \"All tracks\" to check them all.";
             return;
         }
 

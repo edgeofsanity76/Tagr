@@ -1,7 +1,7 @@
 namespace Tagr.Core.Models;
 
-/// <summary>An MP3 file found during a scan, with its current tags.</summary>
-public sealed record TrackFile(string Path, TagData Current, ParsedName ParsedName, string? Error = null)
+/// <summary>An MP3 file found during a scan, with its current tags and (when it could be read) its length.</summary>
+public sealed record TrackFile(string Path, TagData Current, ParsedName ParsedName, string? Error = null, TimeSpan? Duration = null)
 {
     public string FileName => System.IO.Path.GetFileName(Path);
 

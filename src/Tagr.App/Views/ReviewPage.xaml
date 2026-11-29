@@ -78,7 +78,8 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <ComboBox Header="Library" MinWidth="180" MaxWidth="300"
+                <ComboBox Header="Tracks from" MinWidth="180" MaxWidth="300"
+                          ToolTipService.ToolTip="The whole library, one folder, or the songs in a playlist (the one on the Playlists tab or an M3U file)"
                           ItemsSource="{x:Bind ViewModel.LibraryOptions, Mode=OneWay}"
                           SelectedIndex="{x:Bind ViewModel.SelectedLibraryIndex, Mode=TwoWay}"
                           IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
@@ -87,9 +88,9 @@
                               IsOn="{x:Bind ViewModel.OnlyIncomplete, Mode=TwoWay}"
                               ToolTipService.ToolTip="Looking up only tracks with missing tags is much faster on a big library" />
                 <ToggleSwitch Grid.Column="2" Header="Existing tags"
-                              OffContent="Keep (fill in blanks only)" OnContent="Replace with match"
+                              OffContent="Keep (fill in blanks only)" OnContent="Replace with match (keeps album)"
                               IsOn="{x:Bind ViewModel.IsOverwrite, Mode=TwoWay}"
-                              ToolTipService.ToolTip="Whether a match may replace tags the file already has. Values you type in are always used." />
+                              ToolTipService.ToolTip="Whether a match may replace the title, artist and genre a file already has. The album, year, album artist and track number the file has are always kept (matches are often the single or a remaster). Values you type in are always used." />
                 <Button Grid.Column="4" VerticalAlignment="Center" Click="Undo_Click"
                         IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -254,7 +255,14 @@
                                     <TextBox Style="{StaticResource InlineEdit}" FontWeight="SemiBold"
                                              Text="{x:Bind TitleValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                              PlaceholderText="{x:Bind TitlePlaceholder, Mode=OneWay}" />
-                                    <TextBlock Text="{x:Bind FileName}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Button Padding="4,2" Margin="-6,0,0,0" Background="Transparent" BorderThickness="0" MinWidth="0"
+                                                Click="Play_Click" Tag="{x:Bind}" ToolTipService.ToolTip="Listen (plays this list from here)" AutomationProperties.Name="Listen">
+                                            <FontIcon Glyph="&#xE768;" FontSize="10" />
+                                        </Button>
+                                        <TextBlock Text="{x:Bind FileName}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </StackPanel>
                                 </StackPanel>
                                 <!-- Empty cells show the suggested value dimmed -->
                                 <TextBox Grid.Column="2" Style="{StaticResource InlineEdit}"
