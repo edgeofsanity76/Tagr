@@ -29,7 +29,6 @@ public sealed class ReviewViewModel : ObservableObject
     private string _progressText = "";
     private double _progressValue;
     private string _statusText = "Look up your library online to fix missing or wrong tags.";
-    private bool _onlyIncomplete = true;
     private IReadOnlyList<string> _libraryOptions = [AllLibraries];
     private int _selectedLibraryIndex;
     private bool _refreshingLibraries;
@@ -204,7 +203,17 @@ public sealed class ReviewViewModel : ObservableObject
     }
 
     /// <summary>Only look up tracks that have missing tags (much faster on a big library).</summary>
-    public bool OnlyIncomplete { get => _onlyIncomplete; set => SetProperty(ref _onlyIncomplete, value); }
+    public bool OnlyIncomplete
+    {
+        get => App.Settings.LookupOnlyIncomplete;
+        set
+        {
+            if (App.Settings.LookupOnlyIncomplete == value) return;
+            App.Settings.LookupOnlyIncomplete = value;
+            App.SaveSettings();
+            OnPropertyChanged();
+        }
+    }
 
     public bool IsOverwrite
     {
@@ -247,7 +256,7 @@ public sealed class ReviewViewModel : ObservableObject
                 ? folder is null
                     ? "Your library is empty. Add a folder on the Library page first."
                     : "No tracks found in that folder. Try Rescan on the Library page."
-                : "Every track already has all its key tags. Turn off \"Only tracks with missing tags\" to check them all.";
+                : "Every track already has all its key tags. Set Look up to \"All tracks\" to check them all.";
             return;
         }
 
@@ -258,7 +267,14 @@ public sealed class ReviewViewModel : ObservableObject
         IsLookingUp = true;
         ProgressValue = 0;
         ProgressText = $"0 of {tracks.Count:N0} looked up";
-        StatusText = $"Looking up {tracks.Count:N0} tracks on {provider.DisplayName}… Results appear below as they come in.";
+        var unreadable = inLibrary.Count(t => t.HasError);
+        var complete = inLibrary.Count - unreadable - tracks.Count;
+        var skipped = new List<string>();
+        if (complete > 0) skipped.Add($"{complete:N0} with complete tags");
+        if (unreadable > 0) skipped.Add($"{unreadable:N0} unreadable");
+        StatusText = $"Looking up {tracks.Count:N0} of {inLibrary.Count:N0} tracks on {provider.DisplayName}" +
+                     (skipped.Count > 0 ? $" (skipping {string.Join(" and ", skipped)})" : "") +
+                     "… Results appear below as they come in.";
 
         // Start with an empty list and show every tab, so results can be watched as they arrive.
         _incoming.Clear();

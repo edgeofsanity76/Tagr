@@ -17,4 +17,7 @@ public sealed class AppSettings
 
     /// <summary>The library folder last chosen on Match &amp; update, or null for all folders.</summary>
     public string? MatchFolder { get; set; }
+
+    /// <summary>Look up only tracks with missing tags. Off by default so every track is checked.</summary>
+    public bool LookupOnlyIncomplete { get; set; }
 }
