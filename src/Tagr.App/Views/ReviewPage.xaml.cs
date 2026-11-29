@@ -76,6 +76,15 @@ public sealed partial class ReviewPage : Page
 
     private void ClearFilter_Click(object sender, RoutedEventArgs e) => ViewModel.ClearFilter();
 
+    /// <summary>Plays the rows shown (after tab and filter), starting at this one, so you can check what a song really is.</summary>
+    private void Play_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is not MatchRow row) return;
+        var rows = ViewModel.VisibleRows.ToList();
+        var start = rows.IndexOf(row);
+        if (start >= 0) App.Player.Play(rows.Select(r => PlayerItem.From(r.Track)).ToList(), start);
+    }
+
     /// <summary>Enter in an edit box saves it and moves to the next cell, like Tab.</summary>
     private void Results_PreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {

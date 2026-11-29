@@ -30,6 +30,25 @@ public sealed partial class LibraryPage : Page
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
 
+    private void Play_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is TrackRow row) PlayFrom(row);
+    }
+
+    private void Tracks_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    {
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is TrackRow row) PlayFrom(row);
+    }
+
+    /// <summary>Plays the list as shown (after filters), starting at <paramref name="row"/>.</summary>
+    private void PlayFrom(TrackRow row)
+    {
+        var rows = ViewModel.VisibleTracks.Where(r => !r.File.HasError).ToList();
+        var start = rows.IndexOf(row);
+        if (start < 0) return;
+        App.Player.Play(rows.Select(r => PlayerItem.From(r.File)).ToList(), start);
+    }
+
     private void Filter_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) =>
         ViewModel.SetFilter(sender.Text);
 
