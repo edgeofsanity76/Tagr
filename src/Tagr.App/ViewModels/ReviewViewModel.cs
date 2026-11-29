@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using Microsoft.UI.Dispatching;
 using Tagr.Core.Matching;
 using Tagr.Core.Models;
 using Tagr.Core.Scanning;
@@ -10,10 +13,20 @@ public sealed class ReviewViewModel : ObservableObject
     private readonly UpdateService _updates = new(new UndoLog());
     private List<MatchRow> _rows = [];
     private CancellationTokenSource? _cts;
-    private ReviewSection _section = ReviewSection.NeedsDecision;
 
-    private IReadOnlyList<MatchRow> _visibleRows = [];
+    /// <summary>The tab being shown; null is "All".</summary>
+    private ReviewSection? _section;
+    private MatchGroupBy _groupBy = MatchGroupBy.None;
+
+    // Lookup results arrive on worker threads; they wait here until the next UI refresh adds them to the list.
+    private readonly ConcurrentQueue<MatchResult> _incoming = new();
+    private DispatcherQueueTimer? _flushTimer;
+
+    private ObservableCollection<MatchRow> _visibleRows = [];
+    private ObservableCollection<MatchGroup> _visibleGroups = [];
     private bool _isBusy;
+    private bool _isLookingUp;
+    private string _progressText = "";
     private double _progressValue;
     private string _statusText = "Look up your library online to fix missing or wrong tags.";
     private bool _onlyIncomplete = true;
@@ -23,7 +36,37 @@ public sealed class ReviewViewModel : ObservableObject
 
     private const string AllLibraries = "All library folders";
 
-    public IReadOnlyList<MatchRow> VisibleRows { get => _visibleRows; private set => SetProperty(ref _visibleRows, value); }
+    /// <summary>The rows in the current tab, in the order they were looked up (used when not grouped).</summary>
+    public ObservableCollection<MatchRow> VisibleRows { get => _visibleRows; private set => SetProperty(ref _visibleRows, value); }
+
+    /// <summary>The rows in the current tab under their group headings (used when grouped).</summary>
+    public ObservableCollection<MatchGroup> VisibleGroups { get => _visibleGroups; private set => SetProperty(ref _visibleGroups, value); }
+
+    public MatchGroupBy GroupBy
+    {
+        get => _groupBy;
+        set
+        {
+            if (!SetProperty(ref _groupBy, value)) return;
+            OnPropertyChanged(nameof(GroupByIndex));
+            OnPropertyChanged(nameof(IsGrouped));
+            ApplySection();
+        }
+    }
+
+    /// <summary>For the Group by picker, whose items follow <see cref="MatchGroupBy"/>.</summary>
+    public int GroupByIndex { get => (int)_groupBy; set { if (value >= 0) GroupBy = (MatchGroupBy)value; } }
+
+    public bool IsGrouped => _groupBy != MatchGroupBy.None;
+
+    /// <summary>Clicking a column heading groups by it; clicking it again turns grouping off.</summary>
+    public void ToggleGroupBy(MatchGroupBy by) => GroupBy = GroupBy == by ? MatchGroupBy.None : by;
+
+    /// <summary>True while tracks are being looked up (not while writing or undoing).</summary>
+    public bool IsLookingUp { get => _isLookingUp; private set => SetProperty(ref _isLookingUp, value); }
+
+    /// <summary>For example "312 of 1,204 looked up · about 3m left".</summary>
+    public string ProgressText { get => _progressText; private set => SetProperty(ref _progressText, value); }
 
     public bool IsBusy
     {
@@ -33,6 +76,7 @@ public sealed class ReviewViewModel : ObservableObject
             if (SetProperty(ref _isBusy, value))
             {
                 OnPropertyChanged(nameof(IsIdle));
+                OnPropertyChanged(nameof(ShowEmptyState));
                 OnPropertyChanged(nameof(CanApply));
                 OnPropertyChanged(nameof(CanUndo));
             }
@@ -111,13 +155,14 @@ public sealed class ReviewViewModel : ObservableObject
         }
     }
 
+    public string AllHeader => $"All ({_rows.Count:N0})";
     public string DecisionHeader => $"Needs your decision ({Count(ReviewSection.NeedsDecision)})";
     public string ReadyHeader => $"Ready to update ({Count(ReviewSection.Ready)})";
     public string NoMatchHeader => $"No match ({Count(ReviewSection.NoMatch)})";
     public string UpToDateHeader => $"Up to date ({Count(ReviewSection.UpToDate)})";
 
     public int ApplyCount => _rows.Count(r => r.WillApply);
-    public string ApplyText => ApplyCount == 0 ? "Apply changes" : $"Apply {ApplyCount:N0} changes";
+    public string ApplyText => ApplyCount == 0 ? "Apply changes" : ApplyCount == 1 ? "Apply 1 change" : $"Apply {ApplyCount:N0} changes";
     public bool CanApply => IsIdle && ApplyCount > 0;
     public bool CanUndo => IsIdle && _updates.CanUndo;
     public bool ShowEmptyState => !IsBusy && _rows.Count == 0;
@@ -144,8 +189,15 @@ public sealed class ReviewViewModel : ObservableObject
         var service = new MatchService(provider);
         _cts = new CancellationTokenSource();
         IsBusy = true;
+        IsLookingUp = true;
         ProgressValue = 0;
-        StatusText = $"Looking up {tracks.Count:N0} tracks on {provider.DisplayName}…";
+        ProgressText = $"0 of {tracks.Count:N0} looked up";
+        StatusText = $"Looking up {tracks.Count:N0} tracks on {provider.DisplayName}… Results appear below as they come in.";
+
+        // Start with an empty list and show every tab, so results can be watched as they arrive.
+        _incoming.Clear();
+        SetRows([]);
+        ShowSection(null);
 
         var started = DateTime.UtcNow;
         var progress = new Progress<ScanProgress>(p =>
@@ -154,28 +206,57 @@ public sealed class ReviewViewModel : ObservableObject
             ProgressValue = 100.0 * p.Processed / p.Total;
             var elapsed = DateTime.UtcNow - started;
             var remaining = p.Processed > 0 ? TimeSpan.FromTicks(elapsed.Ticks * (p.Total - p.Processed) / p.Processed) : TimeSpan.Zero;
-            StatusText = $"Looking up on {provider.DisplayName}… {p.Processed:N0} of {p.Total:N0}" +
-                         (p.Processed > 5 ? $", about {Format(remaining)} left" : "");
+            ProgressText = $"{p.Processed:N0} of {p.Total:N0} looked up ({ProgressValue:0}%)" +
+                           (p.Processed > 5 && p.Processed < p.Total ? $" · about {Format(remaining)} left" : "");
         });
+
+        // Add results to the list a few times a second rather than one by one, so big libraries stay responsive.
+        _flushTimer ??= CreateFlushTimer();
+        _flushTimer.Start();
 
         try
         {
-            var results = await service.MatchAsync(tracks, App.Settings.MaxParallelism, progress, _cts.Token);
-            SetRows(results.Select(r => new MatchRow(r, App.Settings.WriteMode)));
-            SelectBestSection();
-            StatusText = $"Looked up {results.Count:N0} tracks. {Count(ReviewSection.Ready):N0} ready, " +
+            await service.MatchAsync(tracks, App.Settings.MaxParallelism, progress, _cts.Token, _incoming.Enqueue);
+            FlushIncoming();
+            StatusText = $"Looked up {_rows.Count:N0} tracks. {Count(ReviewSection.Ready):N0} ready, " +
                          $"{Count(ReviewSection.NeedsDecision):N0} need your decision, {Count(ReviewSection.NoMatch):N0} not found.";
         }
         catch (OperationCanceledException)
         {
-            StatusText = "Lookup cancelled.";
+            FlushIncoming();
+            StatusText = $"Lookup cancelled. Kept the {_rows.Count:N0} tracks already looked up.";
         }
         finally
         {
+            _flushTimer.Stop();
             _cts.Dispose();
             _cts = null;
+            IsLookingUp = false;
             IsBusy = false;
         }
+    }
+
+    private DispatcherQueueTimer CreateFlushTimer()
+    {
+        var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(250);
+        timer.Tick += (_, _) => FlushIncoming();
+        return timer;
+    }
+
+    /// <summary>Moves results that have arrived since the last refresh into the list.</summary>
+    private void FlushIncoming()
+    {
+        if (_incoming.IsEmpty) return;
+        var mode = App.Settings.WriteMode;
+        while (_incoming.TryDequeue(out var result))
+        {
+            var row = new MatchRow(result, mode);
+            row.AcceptedChanged += OnRowChanged;
+            _rows.Add(row);
+            if (InSection(row)) AddVisible(VisibleRows, VisibleGroups, row);
+        }
+        RefreshCounts();
     }
 
     public async Task ApplyAsync()
@@ -244,16 +325,28 @@ public sealed class ReviewViewModel : ObservableObject
 
     public void Cancel() => _cts?.Cancel();
 
-    public void SetSection(ReviewSection section)
+    /// <summary>Shows one tab: null for All, otherwise that section.</summary>
+    public void SetSection(ReviewSection? section)
     {
+        if (_section == section) return;
         _section = section;
         ApplySection();
     }
 
-    /// <summary>Ticks every row in the current section that has a suggested match.</summary>
+    /// <summary>Tab position: 0 is All, then one per <see cref="ReviewSection"/>.</summary>
+    public int SectionIndex => _section is { } s ? (int)s + 1 : 0;
+
+    private void ShowSection(ReviewSection? section)
+    {
+        _section = section;
+        OnPropertyChanged(nameof(SectionIndex));
+        ApplySection();
+    }
+
+    /// <summary>Ticks every row in the current tab that has a suggested match.</summary>
     public void AcceptAllInSection(bool accept)
     {
-        foreach (var row in _rows.Where(r => r.Section == _section && r.Selected is not null))
+        foreach (var row in _rows.Where(r => InSection(r) && r.Selected is not null))
             row.IsAccepted = accept;
     }
 
@@ -266,21 +359,53 @@ public sealed class ReviewViewModel : ObservableObject
         RefreshCounts();
     }
 
-    private void SelectBestSection()
+    private bool InSection(MatchRow row) => _section is not { } s || row.Section == s;
+
+    /// <summary>Rebuilds the visible list (and its groups) from scratch for the current tab and grouping.</summary>
+    private void ApplySection()
     {
-        _section = Count(ReviewSection.NeedsDecision) > 0 ? ReviewSection.NeedsDecision : ReviewSection.Ready;
-        OnPropertyChanged(nameof(SectionIndex));
-        ApplySection();
+        var rows = new ObservableCollection<MatchRow>();
+        var groups = new ObservableCollection<MatchGroup>();
+        foreach (var row in _rows.Where(InSection)) AddVisible(rows, groups, row);
+        VisibleRows = rows;
+        VisibleGroups = groups;
     }
 
-    public int SectionIndex => (int)_section;
+    private void AddVisible(ObservableCollection<MatchRow> rows, ObservableCollection<MatchGroup> groups, MatchRow row)
+    {
+        rows.Add(row);
+        if (_groupBy == MatchGroupBy.None) return;
 
-    private void ApplySection() => VisibleRows = _rows.Where(r => r.Section == _section).ToList();
+        var key = row.GroupKey(_groupBy);
+        var group = groups.FirstOrDefault(g => g.Key == key);
+        if (group is null)
+        {
+            group = new MatchGroup(key, SortKey(row, key));
+            var at = 0;
+            while (at < groups.Count && Compare(groups[at].SortKey, group.SortKey) <= 0) at++;
+            groups.Insert(at, group);
+        }
+        group.Add(row);
+    }
+
+    private string SortKey(MatchRow row, string key) => _groupBy switch
+    {
+        MatchGroupBy.Status => ((int)row.Section).ToString(), // follow the workflow: decisions first
+        MatchGroupBy.Year => row.Track.Current.Year is { } y ? y.ToString("D4") : "9999", // "No year" last
+        _ => key,
+    };
+
+    private static int Compare(string a, string b)
+    {
+        var c = string.Compare(a, b, StringComparison.CurrentCultureIgnoreCase);
+        return c != 0 ? c : string.CompareOrdinal(a, b);
+    }
 
     private void OnRowChanged(object? sender, EventArgs e) => RefreshApply();
 
     private void RefreshCounts()
     {
+        OnPropertyChanged(nameof(AllHeader));
         OnPropertyChanged(nameof(DecisionHeader));
         OnPropertyChanged(nameof(ReadyHeader));
         OnPropertyChanged(nameof(NoMatchHeader));

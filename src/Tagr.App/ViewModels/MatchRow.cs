@@ -12,6 +12,18 @@ public enum ReviewSection
     UpToDate,
 }
 
+/// <summary>Columns the Match &amp; update list can be grouped by.</summary>
+public enum MatchGroupBy
+{
+    None,
+    Status,
+    Artist,
+    Album,
+    Year,
+    Genre,
+    Folder,
+}
+
 /// <summary>One track on the Match &amp; update page: its current tags, the chosen match and what would change.</summary>
 public sealed class MatchRow : ObservableObject
 {
@@ -47,6 +59,44 @@ public sealed class MatchRow : ObservableObject
     public string Title => Track.Current.Title ?? Track.ParsedName.Title;
     public string Subtitle => $"{Track.Current.Artist ?? Track.ParsedName.Artist ?? "Unknown artist"} · {Track.FileName}";
     public string Reason => Result.Reason;
+
+    // Columns, showing the tags as they are in the file now.
+    public string Artist => Track.Current.Artist ?? Track.ParsedName.Artist ?? Dash;
+    public string Album => Track.Current.Album ?? Dash;
+    public string Year => Track.Current.Year?.ToString() ?? Dash;
+    public string Genre => Track.Current.Genre ?? Dash;
+    public string FileName => Track.FileName;
+    public string Folder => System.IO.Path.GetDirectoryName(Track.Path) ?? "";
+
+    public string StatusText => Section switch
+    {
+        ReviewSection.NeedsDecision => "Needs decision",
+        ReviewSection.Ready => "Ready",
+        ReviewSection.NoMatch => "No match",
+        _ => "Up to date",
+    };
+
+    public Microsoft.UI.Xaml.Media.Brush StatusBrush => (Microsoft.UI.Xaml.Media.Brush)Microsoft.UI.Xaml.Application.Current.Resources[Section switch
+    {
+        ReviewSection.NeedsDecision => "SystemFillColorCautionBrush",
+        ReviewSection.Ready => "AccentFillColorDefaultBrush",
+        ReviewSection.NoMatch => "SystemFillColorCriticalBrush",
+        _ => "SystemFillColorSuccessBrush",
+    }];
+
+    /// <summary>The heading this row falls under when the list is grouped.</summary>
+    public string GroupKey(MatchGroupBy by) => by switch
+    {
+        MatchGroupBy.Status => StatusText,
+        MatchGroupBy.Artist => Missing(Track.Current.Artist ?? Track.ParsedName.Artist, "Unknown artist"),
+        MatchGroupBy.Album => Missing(Track.Current.Album, "No album"),
+        MatchGroupBy.Year => Track.Current.Year?.ToString() ?? "No year",
+        MatchGroupBy.Genre => Missing(Track.Current.Genre, "No genre"),
+        MatchGroupBy.Folder => Folder,
+        _ => "",
+    };
+
+    private static string Missing(string? value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 
     public int SelectedIndex
     {

@@ -10,8 +10,9 @@ public sealed partial class ReviewPage : Page
     public ReviewPage()
     {
         InitializeComponent();
-        Sections.SelectedItem = Sections.Items[0];
+        Sections.SelectedItem = Sections.Items[ViewModel.SectionIndex];
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+        UpdateResultsSource();
     }
 
     public ReviewViewModel ViewModel => App.Review;
@@ -24,15 +25,45 @@ public sealed partial class ReviewPage : Page
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        // After a lookup the view model picks the most useful list; reflect that in the tabs.
-        if (e.PropertyName == nameof(ReviewViewModel.SectionIndex) && ViewModel.SectionIndex < Sections.Items.Count)
-            Sections.SelectedItem = Sections.Items[ViewModel.SectionIndex];
+        switch (e.PropertyName)
+        {
+            // The view model can switch tabs itself (for example to All when a lookup starts).
+            case nameof(ReviewViewModel.SectionIndex) when ViewModel.SectionIndex < Sections.Items.Count:
+                Sections.SelectedItem = Sections.Items[ViewModel.SectionIndex];
+                break;
+            case nameof(ReviewViewModel.VisibleRows):
+            case nameof(ReviewViewModel.VisibleGroups):
+            case nameof(ReviewViewModel.IsGrouped):
+                UpdateResultsSource();
+                break;
+        }
+    }
+
+    /// <summary>Shows the grouped view when grouping is on, otherwise the plain list.</summary>
+    private void UpdateResultsSource()
+    {
+        if (ViewModel.IsGrouped)
+        {
+            GroupedRows.Source = ViewModel.VisibleGroups;
+            Results.ItemsSource = GroupedRows.View;
+        }
+        else
+        {
+            Results.ItemsSource = ViewModel.VisibleRows;
+            GroupedRows.Source = null;
+        }
     }
 
     private void Sections_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         var index = sender.Items.IndexOf(sender.SelectedItem);
-        if (index >= 0) ViewModel.SetSection((ReviewSection)index);
+        if (index >= 0) ViewModel.SetSection(index == 0 ? null : (ReviewSection)(index - 1));
+    }
+
+    private void GroupHeading_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is string tag && Enum.TryParse<MatchGroupBy>(tag, out var by))
+            ViewModel.ToggleGroupBy(by);
     }
 
     private async void Match_Click(object sender, RoutedEventArgs e) => await ViewModel.MatchAsync();

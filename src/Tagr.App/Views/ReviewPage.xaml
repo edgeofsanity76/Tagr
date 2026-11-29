@@ -6,6 +6,11 @@
     xmlns:vm="using:Tagr.App.ViewModels"
     NavigationCacheMode="Required">
 
+    <Page.Resources>
+        <!-- Feeds the list when it is grouped; the code-behind switches between this and the flat list -->
+        <CollectionViewSource x:Name="GroupedRows" IsSourceGrouped="True" />
+    </Page.Resources>
+
     <Grid Padding="32,8,32,24" RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -37,12 +42,21 @@
             </Button>
         </Grid>
 
-        <ProgressBar Grid.Row="1" Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}"
-                     Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+        <!-- Progress: the bar shows while looking up or writing; the count shows while looking up -->
+        <Grid Grid.Row="1" ColumnSpacing="12" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ProgressBar VerticalAlignment="Center" Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" />
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                       Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}"
+                       Visibility="{x:Bind ViewModel.IsLookingUp, Mode=OneWay}" />
+        </Grid>
 
         <!-- Options and actions -->
         <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="16,8,16,8">
-            <Grid ColumnSpacing="24">
+            <Grid ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -51,7 +65,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <ComboBox Header="Library" MinWidth="240" MaxWidth="360"
+                <ComboBox Header="Library" MinWidth="180" MaxWidth="300"
                           ItemsSource="{x:Bind ViewModel.LibraryOptions, Mode=OneWay}"
                           SelectedIndex="{x:Bind ViewModel.SelectedLibraryIndex, Mode=TwoWay}"
                           IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
@@ -78,35 +92,107 @@
             </Grid>
         </Border>
 
-        <!-- Sections -->
+        <!-- Tabs, grouping and bulk actions -->
         <Grid Grid.Row="3" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <SelectorBar x:Name="Sections" SelectionChanged="Sections_SelectionChanged">
+                <SelectorBarItem Text="{x:Bind ViewModel.AllHeader, Mode=OneWay}" />
                 <SelectorBarItem Text="{x:Bind ViewModel.DecisionHeader, Mode=OneWay}" />
                 <SelectorBarItem Text="{x:Bind ViewModel.ReadyHeader, Mode=OneWay}" />
                 <SelectorBarItem Text="{x:Bind ViewModel.NoMatchHeader, Mode=OneWay}" />
                 <SelectorBarItem Text="{x:Bind ViewModel.UpToDateHeader, Mode=OneWay}" />
             </SelectorBar>
-            <Button Grid.Column="1" VerticalAlignment="Center" Click="AcceptAll_Click"
+            <ComboBox Grid.Column="1" VerticalAlignment="Center" MinWidth="160"
+                      PlaceholderText="Group by"
+                      SelectedIndex="{x:Bind ViewModel.GroupByIndex, Mode=TwoWay}"
+                      ToolTipService.ToolTip="Group the list by a column. You can also click a column heading.">
+                <!-- Same order as MatchGroupBy -->
+                <x:String>No grouping</x:String>
+                <x:String>Group by status</x:String>
+                <x:String>Group by artist</x:String>
+                <x:String>Group by album</x:String>
+                <x:String>Group by year</x:String>
+                <x:String>Group by genre</x:String>
+                <x:String>Group by folder</x:String>
+            </ComboBox>
+            <Button Grid.Column="2" VerticalAlignment="Center" Click="AcceptAll_Click"
                     ToolTipService.ToolTip="Tick every track in this list that has a suggested match">Accept all</Button>
-            <Button Grid.Column="2" VerticalAlignment="Center" Click="ClearAll_Click">Clear all</Button>
+            <Button Grid.Column="3" VerticalAlignment="Center" Click="ClearAll_Click">Clear all</Button>
         </Grid>
 
         <!-- Results -->
         <Border Grid.Row="4" Style="{StaticResource CardStyle}" Padding="0">
             <Grid>
-                <ListView Padding="0,4,0,4" SelectionMode="None" ItemsSource="{x:Bind ViewModel.VisibleRows, Mode=OneWay}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Column headings: click one to group by it, click again to stop grouping -->
+                <Grid Padding="16,6,28,6" ColumnSpacing="12"
+                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                    <Grid.Resources>
+                        <Style x:Key="HeadingButton" TargetType="Button">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Padding" Value="4,2" />
+                            <Setter Property="Margin" Value="-4,0,0,0" />
+                            <Setter Property="FontSize" Value="12" />
+                            <Setter Property="Opacity" Value="0.8" />
+                        </Style>
+                    </Grid.Resources>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="32" />
+                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="56" />
+                        <ColumnDefinition Width="1.5*" />
+                        <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="4*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="1" Text="Title" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                    <Button Grid.Column="2" Style="{StaticResource HeadingButton}" Tag="Artist" Click="GroupHeading_Click"
+                            ToolTipService.ToolTip="Group by artist">Artist</Button>
+                    <Button Grid.Column="3" Style="{StaticResource HeadingButton}" Tag="Album" Click="GroupHeading_Click"
+                            ToolTipService.ToolTip="Group by album">Album</Button>
+                    <Button Grid.Column="4" Style="{StaticResource HeadingButton}" Tag="Year" Click="GroupHeading_Click"
+                            ToolTipService.ToolTip="Group by year">Year</Button>
+                    <Button Grid.Column="5" Style="{StaticResource HeadingButton}" Tag="Genre" Click="GroupHeading_Click"
+                            ToolTipService.ToolTip="Group by genre">Genre</Button>
+                    <Button Grid.Column="6" Style="{StaticResource HeadingButton}" Tag="Status" Click="GroupHeading_Click"
+                            ToolTipService.ToolTip="Group by status">Status</Button>
+                    <TextBlock Grid.Column="7" Text="Match and changes" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                </Grid>
+
+                <ListView x:Name="Results" Grid.Row="1" Padding="0,4,0,4" SelectionMode="None">
+                    <ListView.GroupStyle>
+                        <GroupStyle HidesIfEmpty="True">
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate x:DataType="vm:MatchGroup">
+                                    <TextBlock Text="{x:Bind HeaderText, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                               TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListView.GroupStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:MatchRow">
-                            <Grid Padding="0,10,0,10" ColumnSpacing="16">
+                            <Grid Padding="0,8,0,8" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="32" />
                                     <ColumnDefinition Width="3*" />
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="56" />
+                                    <ColumnDefinition Width="1.5*" />
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="4*" />
                                 </Grid.ColumnDefinitions>
                                 <CheckBox MinWidth="0" VerticalAlignment="Top"
                                           IsChecked="{x:Bind IsAccepted, Mode=TwoWay}"
@@ -114,10 +200,18 @@
                                           ToolTipService.ToolTip="Apply this match" />
                                 <StackPanel Grid.Column="1" Spacing="2" ToolTipService.ToolTip="{x:Bind Track.Path}">
                                     <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind Reason}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind FileName}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="2" Spacing="6">
+                                <TextBlock Grid.Column="2" Text="{x:Bind Artist}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="3" Text="{x:Bind Album}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="4" Text="{x:Bind Year}" />
+                                <TextBlock Grid.Column="5" Text="{x:Bind Genre}" TextTrimming="CharacterEllipsis" />
+                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top"
+                                            ToolTipService.ToolTip="{x:Bind Reason}">
+                                    <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{x:Bind StatusBrush}" />
+                                    <TextBlock Text="{x:Bind StatusText}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="7" Spacing="6">
                                     <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Choose the right song"
                                               ItemsSource="{x:Bind CandidateLabels}"
                                               SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}"
@@ -130,12 +224,12 @@
                     </ListView.ItemTemplate>
                 </ListView>
 
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="460"
+                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="460"
                             Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}">
                     <FontIcon Glyph="&#xE721;" FontSize="48" Opacity="0.4" />
                     <TextBlock Text="Nothing looked up yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
                     <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.7"
-                               Text="Look up tracks searches your chosen provider for each song. Confident matches are ticked for you; anything unclear waits for your decision. Nothing is written until you press Apply." />
+                               Text="Look up tracks searches your chosen provider for each song. Results appear here as they come in. Confident matches are ticked for you; anything unclear waits for your decision. Nothing is written until you press Apply." />
                 </StackPanel>
             </Grid>
         </Border>
