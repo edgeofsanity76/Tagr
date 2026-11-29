@@ -15,14 +15,6 @@
     <!-- Use the MSIX/PRI build tools from the NuGet package, so the dotnet CLI can build without Visual Studio. -->
     <EnableMsixTooling>true</EnableMsixTooling>
   </PropertyGroup>
-  <!--
-    Windows App SDK 1.7's MSIX targets look up the C++ (MSVC) tools whenever they build inside
-    Visual Studio, and crash with "GetLatestMSVCVersion task failed" if the C++ workload isn't
-    installed. Tagr has no C++, so point them at a placeholder and skip that lookup.
-  -->
-  <PropertyGroup Condition="'$(VCToolsInstallDir)' == '' and '$(VsInstallRoot)' != '' and !Exists('$(VsInstallRoot)\VC\Tools\MSVC')">
-    <VCToolsInstallDir>$(VsInstallRoot)\VC\Tools\MSVC\none\</VCToolsInstallDir>
-  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.250310001" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
