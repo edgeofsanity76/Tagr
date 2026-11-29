@@ -56,7 +56,8 @@
                             CornerRadius="16" Padding="12,4,4,4">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE8B7;" FontSize="12" VerticalAlignment="Center" Opacity="0.7" />
-                            <TextBlock Text="{x:Bind}" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind}" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                                       MaxWidth="360" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind}" />
                             <Button Tag="{x:Bind}" Click="RemoveFolder_Click" Padding="6" Background="Transparent" BorderThickness="0"
                                     ToolTipService.ToolTip="Remove this folder from the library (files are not deleted)">
                                 <FontIcon Glyph="&#xE711;" FontSize="10" />

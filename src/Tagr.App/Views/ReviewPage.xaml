@@ -16,6 +16,8 @@
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="VerticalAlignment" Value="Top" />
+            <!-- Suggestions in empty cells are dimmed so they are not mistaken for the file's tags -->
+            <Setter Property="PlaceholderForeground" Value="{ThemeResource TextFillColorDisabledBrush}" />
             <Setter Property="ToolTipService.ToolTip" Value="Click to edit. Press Enter or Tab to move on." />
         </Style>
         <!-- Feeds the list when it is grouped; the code-behind switches between this and the flat list -->
@@ -80,12 +82,14 @@
                           ItemsSource="{x:Bind ViewModel.LibraryOptions, Mode=OneWay}"
                           SelectedIndex="{x:Bind ViewModel.SelectedLibraryIndex, Mode=TwoWay}"
                           IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
-                <ToggleSwitch Grid.Column="1" Header="Which tracks"
-                              OnContent="Only tracks with missing tags" OffContent="Every track in the library"
-                              IsOn="{x:Bind ViewModel.OnlyIncomplete, Mode=TwoWay}" />
-                <ToggleSwitch Grid.Column="2" Header="When applying"
-                              OffContent="Update: fill in missing tags only" OnContent="Overwrite existing tags"
-                              IsOn="{x:Bind ViewModel.IsOverwrite, Mode=TwoWay}" />
+                <ToggleSwitch Grid.Column="1" Header="Look up"
+                              OnContent="Tracks with missing tags" OffContent="All tracks"
+                              IsOn="{x:Bind ViewModel.OnlyIncomplete, Mode=TwoWay}"
+                              ToolTipService.ToolTip="Looking up only tracks with missing tags is much faster on a big library" />
+                <ToggleSwitch Grid.Column="2" Header="Existing tags"
+                              OffContent="Keep (fill in blanks only)" OnContent="Replace with match"
+                              IsOn="{x:Bind ViewModel.IsOverwrite, Mode=TwoWay}"
+                              ToolTipService.ToolTip="Whether a match may replace tags the file already has. Values you type in are always used." />
                 <Button Grid.Column="4" VerticalAlignment="Center" Click="Undo_Click"
                         IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -214,7 +218,7 @@
                             ToolTipService.ToolTip="Group by genre">Genre</Button>
                     <Button Grid.Column="6" Style="{StaticResource HeadingButton}" Tag="Status" Click="GroupHeading_Click"
                             ToolTipService.ToolTip="Group by status">Status</Button>
-                    <TextBlock Grid.Column="7" Text="Match and changes" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                    <TextBlock Grid.Column="7" Text="Suggested match" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                 </Grid>
 
                 <ListView x:Name="Results" Grid.Row="1" Padding="0,4,0,4" SelectionMode="None" PreviewKeyDown="Results_PreviewKeyDown">
@@ -249,30 +253,36 @@
                                 <StackPanel Grid.Column="1" Spacing="2" ToolTipService.ToolTip="{x:Bind Track.Path}">
                                     <TextBox Style="{StaticResource InlineEdit}" FontWeight="SemiBold"
                                              Text="{x:Bind TitleValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                             PlaceholderText="{x:Bind TitlePlaceholder}" />
+                                             PlaceholderText="{x:Bind TitlePlaceholder, Mode=OneWay}" />
                                     <TextBlock Text="{x:Bind FileName}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
+                                <!-- Empty cells show the suggested value dimmed -->
                                 <TextBox Grid.Column="2" Style="{StaticResource InlineEdit}"
                                          Text="{x:Bind ArtistValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                         PlaceholderText="{x:Bind ArtistPlaceholder}" />
+                                         PlaceholderText="{x:Bind ArtistPlaceholder, Mode=OneWay}" />
                                 <TextBox Grid.Column="3" Style="{StaticResource InlineEdit}"
-                                         Text="{x:Bind AlbumValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                         Text="{x:Bind AlbumValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         PlaceholderText="{x:Bind AlbumPlaceholder, Mode=OneWay}" />
                                 <TextBox Grid.Column="4" Style="{StaticResource InlineEdit}" MaxLength="4" InputScope="Number"
-                                         Text="{x:Bind YearValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                         Text="{x:Bind YearValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         PlaceholderText="{x:Bind YearPlaceholder, Mode=OneWay}" />
                                 <TextBox Grid.Column="5" Style="{StaticResource InlineEdit}"
-                                         Text="{x:Bind GenreValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
-                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top"
+                                         Text="{x:Bind GenreValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         PlaceholderText="{x:Bind GenrePlaceholder, Mode=OneWay}" />
+                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,4,0,0"
                                             ToolTipService.ToolTip="{x:Bind Reason}">
                                     <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{x:Bind StatusBrush}" />
                                     <TextBlock Text="{x:Bind StatusText}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="7" Spacing="6">
+                                <StackPanel Grid.Column="7" Spacing="4">
                                     <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Choose the right song"
                                               ItemsSource="{x:Bind CandidateLabels}"
                                               SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}"
                                               Visibility="{x:Bind HasCandidates}" />
-                                    <TextBlock Text="{x:Bind ChangesText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
-                                               TextWrapping="Wrap" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <!-- One line; point at it to see every change in full -->
+                                    <TextBlock Text="{x:Bind ChangesSummary, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Opacity="0.8"
+                                               ToolTipService.ToolTip="{x:Bind ChangesText, Mode=OneWay}" />
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>
@@ -284,7 +294,7 @@
                     <FontIcon Glyph="&#xE721;" FontSize="48" Opacity="0.4" />
                     <TextBlock Text="Nothing looked up yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
                     <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.7"
-                               Text="Look up tracks searches your chosen provider for each song. Results appear here as they come in. Confident matches are ticked for you; anything unclear waits for your decision. Nothing is written until you press Apply." />
+                               Text="Press Look up tracks to search online for each song. Confident matches are ticked for you, and you can edit any value. Nothing is written until you press Apply." />
                 </StackPanel>
             </Grid>
         </Border>

@@ -112,7 +112,7 @@ public sealed class LibraryViewModel : ObservableObject
             SetTracks(tracks);
             StatusText = _all.Count == 0
                 ? "No MP3 files found in your folders."
-                : $"Scanned {_all.Count:N0} tracks in {Folders.Count} folder(s). {IssueCount:N0} need attention.";
+                : $"Scanned {_all.Count:N0} tracks in {Folders.Count} {(Folders.Count == 1 ? "folder" : "folders")}. {IssueCount:N0} need attention.";
         }
         catch (OperationCanceledException)
         {

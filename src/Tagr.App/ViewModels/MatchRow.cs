@@ -79,9 +79,14 @@ public sealed class MatchRow : ObservableObject
     public string YearValue { get => TagEdits.Get(Shown, TagField.Year); set => Edit(TagField.Year, value); }
     public string GenreValue { get => TagEdits.Get(Shown, TagField.Genre); set => Edit(TagField.Genre, value); }
 
-    // Shown in empty cells: what the file name suggests, or a dash.
-    public string TitlePlaceholder => Track.ParsedName.Title;
-    public string ArtistPlaceholder => Track.ParsedName.Artist ?? Dash;
+    // Shown dimmed in empty cells: the chosen match's value, else what the file name suggests, else a dash.
+    public string TitlePlaceholder => Hint(MatchedTags?.Title, Track.ParsedName.Title);
+    public string ArtistPlaceholder => Hint(MatchedTags?.Artist, Track.ParsedName.Artist);
+    public string AlbumPlaceholder => Hint(MatchedTags?.Album);
+    public string YearPlaceholder => Hint(MatchedTags?.Year?.ToString());
+    public string GenrePlaceholder => Hint(MatchedTags?.Genre);
+
+    private static string Hint(params string?[] options) => options.FirstOrDefault(o => !string.IsNullOrWhiteSpace(o)) ?? Dash;
 
     public string StatusText => Section switch
     {
@@ -155,25 +160,56 @@ public sealed class MatchRow : ObservableObject
 
     public string ScoreText => Selected is { } s ? $"{s.Score:P0} match" : "";
 
-    /// <summary>For example "Year: — → 1995   Genre: — → Britpop".</summary>
+    /// <summary>One short line under the match, for example "3 changes: Album, Year, Genre · edited".</summary>
+    public string ChangesSummary
+    {
+        get
+        {
+            if (Proposed is null) return Section == ReviewSection.NoMatch ? "Not found. Type the tags in yourself." : "Choose a match";
+            var changed = Changes().Select(c => c.Name).ToList();
+            var text = changed.Count switch
+            {
+                0 => "Already up to date",
+                1 => $"1 change: {changed[0]}",
+                _ => $"{changed.Count} changes: {string.Join(", ", changed)}",
+            };
+            return HasEdits ? text + " · edited" : text;
+        }
+    }
+
+    /// <summary>Every change in full, one per line, for the tooltip. For example "Year: — → 1995".</summary>
     public string ChangesText
     {
         get
         {
-            if (Proposed is not { } p) return Section == ReviewSection.NoMatch ? Reason + " Type tags in the columns to set them yourself." : "Choose a match";
-            var c = Track.Current;
-            var parts = new List<string>();
-            Add(parts, "Title", c.Title, p.Title);
-            Add(parts, "Artist", c.Artist, p.Artist);
-            Add(parts, "Album artist", c.AlbumArtist, p.AlbumArtist);
-            Add(parts, "Album", c.Album, p.Album);
-            Add(parts, "Year", c.Year?.ToString(), p.Year?.ToString());
-            Add(parts, "Genre", c.Genre, p.Genre);
-            Add(parts, "Track", c.TrackNumber?.ToString(), p.TrackNumber?.ToString());
-            var text = parts.Count == 0 ? "Already up to date" : string.Join("     ", parts);
-            return HasEdits ? "Edited · " + text : text;
+            if (Proposed is null) return Section == ReviewSection.NoMatch ? Reason : "Choose a match from the list.";
+            var lines = Changes().Select(c => $"{c.Name}: {c.Before ?? Dash} → {c.After ?? Dash}").ToList();
+            return lines.Count == 0 ? "The file already has these tags." : string.Join("\n", lines);
         }
     }
+
+    private IEnumerable<(string Name, string? Before, string? After)> Changes()
+    {
+        if (Proposed is not { } p) yield break;
+        var c = Track.Current;
+        foreach (var change in new (string, string?, string?)[]
+                 {
+                     ("Title", c.Title, p.Title),
+                     ("Artist", c.Artist, p.Artist),
+                     ("Album artist", c.AlbumArtist, p.AlbumArtist),
+                     ("Album", c.Album, p.Album),
+                     ("Year", c.Year?.ToString(), p.Year?.ToString()),
+                     ("Genre", c.Genre, p.Genre),
+                     ("Track", c.TrackNumber?.ToString(), p.TrackNumber?.ToString()),
+                 })
+        {
+            var before = Clean(change.Item2);
+            var after = Clean(change.Item3);
+            if (before != after) yield return (change.Item1, before, after);
+        }
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public void SetMode(WriteMode mode)
     {
@@ -218,19 +254,18 @@ public sealed class MatchRow : ObservableObject
     private void RaiseProposalChanged()
     {
         OnPropertyChanged(nameof(ChangesText));
+        OnPropertyChanged(nameof(ChangesSummary));
+        OnPropertyChanged(nameof(TitlePlaceholder));
+        OnPropertyChanged(nameof(ArtistPlaceholder));
+        OnPropertyChanged(nameof(AlbumPlaceholder));
+        OnPropertyChanged(nameof(YearPlaceholder));
+        OnPropertyChanged(nameof(GenrePlaceholder));
         OnPropertyChanged(nameof(ScoreText));
         OnPropertyChanged(nameof(HasChanges));
         OnPropertyChanged(nameof(HasEdits));
         OnPropertyChanged(nameof(CanAccept));
         RaiseShownChanged();
         AcceptedChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private static void Add(List<string> parts, string name, string? before, string? after)
-    {
-        var b = string.IsNullOrWhiteSpace(before) ? null : before.Trim();
-        var a = string.IsNullOrWhiteSpace(after) ? null : after.Trim();
-        if (b != a) parts.Add($"{name}: {b ?? Dash} → {a ?? Dash}");
     }
 
     private static string Label(ScoredCandidate c)
