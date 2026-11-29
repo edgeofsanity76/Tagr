@@ -31,6 +31,46 @@ public class TagMergerTests
     }
 
     [Fact]
+    public void Overwrite_keeps_the_album_the_file_is_on()
+    {
+        var current = new TagData { Title = "Big Fun", Artist = "Inner City", Album = "Now That's What I Call Music! 13", AlbumArtist = "Various Artists", Year = 1988, TrackNumber = 7, Genre = "Pop" };
+        var single = new TagData { Title = "Big Fun (Remastered)", Artist = "Inner City", Album = "Big Fun (Remastered)", AlbumArtist = "Inner City", Year = 2017, TrackNumber = 1, Genre = "Electro" };
+
+        var merged = TagMerger.Merge(current, single, WriteMode.Overwrite);
+
+        Assert.Equal("Big Fun (Remastered)", merged.Title);
+        Assert.Equal("Electro", merged.Genre);
+        Assert.Equal("Now That's What I Call Music! 13", merged.Album);
+        Assert.Equal("Various Artists", merged.AlbumArtist);
+        Assert.Equal(1988u, merged.Year);
+        Assert.Equal(7u, merged.TrackNumber);
+    }
+
+    [Fact]
+    public void Overwrite_still_fills_an_empty_album_and_year()
+    {
+        var merged = TagMerger.Merge(new TagData { Title = "Big Fun" }, new TagData { Album = "Paradise", Year = 1989 }, WriteMode.Overwrite);
+
+        Assert.Equal("Paradise", merged.Album);
+        Assert.Equal(1989u, merged.Year);
+    }
+
+    [Fact]
+    public void Typed_album_and_year_still_win_in_overwrite_mode()
+    {
+        var current = new TagData { Album = "Now 13", Year = 1988 };
+        var matched = TagMerger.Merge(current, new TagData { Album = "Single", Year = 2017 }, WriteMode.Overwrite);
+        var edits = new TagEdits();
+        edits.Set(TagField.Album, "Paradise", matched);
+        edits.Set(TagField.Year, "1989", matched);
+
+        var result = edits.ApplyTo(matched);
+
+        Assert.Equal("Paradise", result.Album);
+        Assert.Equal(1989u, result.Year);
+    }
+
+    [Fact]
     public void MissingFields_lists_empty_tags()
     {
         Assert.Equal(new[] { "Album", "Year", "Genre" }, Current.MissingFields());

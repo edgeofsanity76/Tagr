@@ -88,9 +88,9 @@
                               IsOn="{x:Bind ViewModel.OnlyIncomplete, Mode=TwoWay}"
                               ToolTipService.ToolTip="Looking up only tracks with missing tags is much faster on a big library" />
                 <ToggleSwitch Grid.Column="2" Header="Existing tags"
-                              OffContent="Keep (fill in blanks only)" OnContent="Replace with match"
+                              OffContent="Keep (fill in blanks only)" OnContent="Replace with match (keeps album)"
                               IsOn="{x:Bind ViewModel.IsOverwrite, Mode=TwoWay}"
-                              ToolTipService.ToolTip="Whether a match may replace tags the file already has. Values you type in are always used." />
+                              ToolTipService.ToolTip="Whether a match may replace the title, artist and genre a file already has. The album, year, album artist and track number the file has are always kept (matches are often the single or a remaster). Values you type in are always used." />
                 <Button Grid.Column="4" VerticalAlignment="Center" Click="Undo_Click"
                         IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">

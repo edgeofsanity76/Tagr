@@ -21,10 +21,10 @@
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="8">
                     <TextBlock Text="Existing tags" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="Whether an online match may replace tags a file already has. Values you type in are always used. You can also change this on the Match &amp; update page." Opacity="0.7" TextWrapping="Wrap" />
+                    <TextBlock Text="Whether an online match may replace tags a file already has. The album the file is on (album, year, album artist and track number) is always kept, because matches are often the single or a remaster; those are only filled in when empty. Values you type in are always used. You can also change this on the Match &amp; update page." Opacity="0.7" TextWrapping="Wrap" />
                     <RadioButtons x:Name="WriteModeButtons" SelectionChanged="WriteMode_SelectionChanged">
                         <x:String>Keep them (only fill in blanks)</x:String>
-                        <x:String>Replace them with the match</x:String>
+                        <x:String>Replace title, artist and genre with the match (keep the album and year)</x:String>
                     </RadioButtons>
                 </StackPanel>
             </Border>
