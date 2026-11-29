@@ -14,4 +14,7 @@ public sealed class AppSettings
 
     /// <summary>The music folders that make up the library.</summary>
     public List<string> LibraryFolders { get; set; } = [];
+
+    /// <summary>The library folder last chosen on Match &amp; update, or null for all folders.</summary>
+    public string? MatchFolder { get; set; }
 }

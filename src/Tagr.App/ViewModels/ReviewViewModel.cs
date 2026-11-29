@@ -19,6 +19,7 @@ public sealed class ReviewViewModel : ObservableObject
     private bool _onlyIncomplete = true;
     private IReadOnlyList<string> _libraryOptions = [AllLibraries];
     private int _selectedLibraryIndex;
+    private bool _refreshingLibraries;
 
     private const string AllLibraries = "All library folders";
 
@@ -47,7 +48,25 @@ public sealed class ReviewViewModel : ObservableObject
     /// <summary>"All library folders" followed by each library folder.</summary>
     public IReadOnlyList<string> LibraryOptions { get => _libraryOptions; private set => SetProperty(ref _libraryOptions, value); }
 
-    public int SelectedLibraryIndex { get => _selectedLibraryIndex; set => SetProperty(ref _selectedLibraryIndex, value); }
+    public int SelectedLibraryIndex
+    {
+        get => _selectedLibraryIndex;
+        set
+        {
+            var before = SelectedFolder;
+            if (!SetProperty(ref _selectedLibraryIndex, value) || _refreshingLibraries) return;
+            if (string.Equals(before, SelectedFolder, StringComparison.OrdinalIgnoreCase)) return;
+
+            // Results from another folder must not stay on screen, or Apply would write them.
+            if (_rows.Count > 0)
+            {
+                SetRows([]);
+                StatusText = "Library changed. Press Look up tracks to search this folder.";
+            }
+            App.Settings.MatchFolder = SelectedFolder;
+            App.SaveSettings();
+        }
+    }
 
     /// <summary>The chosen library folder, or null for all of them.</summary>
     private string? SelectedFolder =>
@@ -56,10 +75,22 @@ public sealed class ReviewViewModel : ObservableObject
     /// <summary>Re-reads the folder list from the Library page, keeping the current choice if it still exists.</summary>
     public void RefreshLibraries()
     {
-        var current = SelectedFolder;
-        LibraryOptions = [AllLibraries, .. App.Library.Folders];
-        var index = current is null ? 0 : LibraryOptions.ToList().FindIndex(o => string.Equals(o, current, StringComparison.OrdinalIgnoreCase));
-        SelectedLibraryIndex = Math.Max(0, index);
+        var current = SelectedFolder ?? App.Settings.MatchFolder;
+        _refreshingLibraries = true;
+        try
+        {
+            LibraryOptions = [AllLibraries, .. App.Library.Folders];
+            var index = current is null ? 0 : LibraryOptions.ToList().FindIndex(o => string.Equals(o, current, StringComparison.OrdinalIgnoreCase));
+            SelectedLibraryIndex = Math.Max(0, index);
+        }
+        finally
+        {
+            _refreshingLibraries = false;
+        }
+
+        // A folder removed on the Library page takes its results with it.
+        if (current is not null && SelectedFolder is null && _rows.Count > 0)
+            SetRows([]);
     }
 
     /// <summary>Only look up tracks that have missing tags (much faster on a big library).</summary>

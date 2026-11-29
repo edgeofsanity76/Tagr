@@ -18,7 +18,7 @@ Built with C# on .NET 10 and WinUI 3.
 ## Using it
 
 1. **Library**: press **Add folder** for each folder that holds music (remove one with its ×). Tagr scans them all in parallel and flags tracks with missing tags. Folders are remembered.
-2. **Match & update**: press **Look up tracks**. Each song is searched by its tags, or by its file name when the tags are empty.
+2. **Match & update**: choose a **Library** (one folder or all of them) and press **Look up tracks**. Each song is searched by its tags, or by its file name when the tags are empty.
    - **Ready to update**: one confident match. These are ticked for you.
    - **Needs your decision**: matches disagree (for example the same song on an album and a compilation with different years) or the match is weak. Pick the right one from the drop-down.
    - **No match**: nothing close was found.
