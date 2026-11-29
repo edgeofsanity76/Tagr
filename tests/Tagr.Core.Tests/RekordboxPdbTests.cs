@@ -90,6 +90,16 @@ public class RekordboxPdbTests
 
         Assert.Equal(8, r.Rows(6).Count());
 
+        // Browse categories and menu (without these the player's browser is empty).
+        var columns = r.Rows(16).Select(row => (Id: r.U16(row, 0), Name: DeviceSqlString.Decode(r.Data, (int)row + 4))).ToList();
+        Assert.Equal(27, columns.Count);
+        Assert.Contains((17, "￺PLAYLIST￻"), columns.Select(c => ((int)c.Id, c.Name)));
+        Assert.Equal(0x90, r.Data[r.Rows(16).First() + 4]); // stored as UTF-16 because of the U+FFFA/U+FFFB markers
+        var menu = r.Rows(17).Select(row => (Category: r.U16(row, 0), Visible: r.Data[row + 5] == 0, Sort: r.U16(row, 6))).ToList();
+        Assert.Equal(22, menu.Count);
+        Assert.Contains((17, true, 5), menu.Select(m => ((int)m.Category, m.Visible, (int)m.Sort)));   // PLAYLIST visible
+        Assert.All(menu, m => Assert.Contains(columns, c => c.Id == m.Category));                         // every menu item has a column
+
         var playlists = r.Rows(7).Select(row => (Id: r.U32(row, 12), Name: DeviceSqlString.Decode(r.Data, (int)row + 20))).ToList();
         Assert.Equal(["Party", "Chill"], playlists.Select(p => p.Name));
         var entries = r.Rows(8).Select(row => (Pos: r.U32(row, 0), Track: r.U32(row, 4), List: r.U32(row, 8))).ToList();

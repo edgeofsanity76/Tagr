@@ -163,6 +163,12 @@ public static class RekordboxUsbExport
         for (var c = 0; c < PdbRows.StandardColors.Length; c++)
             db.Add(PdbTable.Colors, PdbRows.Color((ushort)(c + 1), PdbRows.StandardColors[c]));
 
+        // The player's browser is built from these two tables; without them it shows an empty list.
+        foreach (var (id, unknown, name) in PdbRows.DefaultColumns)
+            db.Add(PdbTable.Columns, PdbRows.Column(id, unknown, name));
+        foreach (var (category, content, kind, visibility, sort) in PdbRows.DefaultMenu)
+            db.Add(PdbTable.Menu, PdbRows.Menu(category, content, kind, visibility, sort));
+
         for (var p = 0; p < playlists.Count; p++)
         {
             var playlistId = (uint)p + 1;

@@ -134,7 +134,7 @@ public sealed class PdbWriter
         U32(s, 4, PageSize);
         U32(s, 8, (uint)tables.Count);
         U32(s, 12, nextUnused);
-        U32(s, 16, 5);   // unknown; rekordcrate writes 5
+        U32(s, 16, 1);   // unknown; an XDJ-RX2 sets this to 1 when it updates the file
         U32(s, 20, 2);   // sequence: the next transaction number (pages carry 1)
         U32(s, 24, 0);
         for (var i = 0; i < tables.Count; i++)

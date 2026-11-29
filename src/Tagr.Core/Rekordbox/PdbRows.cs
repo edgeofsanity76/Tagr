@@ -147,6 +147,55 @@ public static class PdbRows
     public static byte[] PlaylistEntry(uint position, uint trackId, uint playlistId) =>
         [.. U32Bytes(position), .. U32Bytes(trackId), .. U32Bytes(playlistId)];
 
+    /// <summary>
+    /// Column row (table 16): u16 id, u16 unknown, then the category name wrapped in U+FFFA … U+FFFB (so always stored
+    /// as UTF-16). Players build their browse categories from these.
+    /// </summary>
+    public static byte[] Column(ushort id, ushort unknown, string name)
+    {
+        var head = new byte[4];
+        U16(head, 0, id);
+        U16(head, 2, unknown);
+        return [.. head, .. DeviceSqlString.Encode("￺" + name + "￻")];
+    }
+
+    /// <summary>
+    /// Menu row (table 17): u16 category id (a column id), u16 content (which list it opens), u8 kind,
+    /// u8 visibility (0 visible, 1 hidden), u16 sort order. These decide which categories the player's browser shows.
+    /// </summary>
+    public static byte[] Menu(ushort categoryId, ushort content, byte kind, byte visibility, ushort sortOrder)
+    {
+        var row = new byte[8];
+        U16(row, 0, categoryId);
+        U16(row, 2, content);
+        row[4] = kind;
+        row[5] = visibility;
+        U16(row, 6, sortOrder);
+        return row;
+    }
+
+    /// <summary>The browse categories rekordbox writes in a new export (rekordcrate's defaults): id, unknown, name.</summary>
+    public static readonly (ushort Id, ushort Unknown, string Name)[] DefaultColumns =
+    [
+        (1, 128, "GENRE"), (2, 129, "ARTIST"), (3, 130, "ALBUM"), (4, 131, "TRACK"), (5, 133, "BPM"), (6, 134, "RATING"),
+        (7, 135, "YEAR"), (8, 136, "REMIXER"), (9, 137, "LABEL"), (10, 138, "ORIGINAL ARTIST"), (11, 139, "KEY"), (12, 141, "CUE"),
+        (13, 142, "COLOR"), (14, 146, "TIME"), (15, 147, "BITRATE"), (16, 148, "FILE NAME"), (17, 132, "PLAYLIST"),
+        (18, 152, "HOT CUE BANK"), (19, 149, "HISTORY"), (20, 145, "SEARCH"), (21, 150, "COMMENTS"), (22, 140, "DATE ADDED"),
+        (23, 151, "DJ PLAY COUNT"), (24, 144, "FOLDER"), (25, 161, "DEFAULT"), (26, 162, "ALPHABET"), (27, 170, "MATCHING"),
+    ];
+
+    /// <summary>
+    /// The browse menu rekordbox writes in a new export (rekordcrate's defaults): category, content, kind, visibility,
+    /// sort order. Visible: ARTIST, ALBUM, TRACK, KEY, PLAYLIST, HISTORY, SEARCH, FOLDER, DATE ADDED (and MATCHING).
+    /// </summary>
+    public static readonly (ushort Category, ushort Content, byte Kind, byte Visibility, ushort Sort)[] DefaultMenu =
+    [
+        (1, 1, 99, 1, 0), (5, 6, 5, 1, 0), (6, 7, 99, 1, 0), (7, 8, 99, 1, 0), (8, 9, 99, 1, 0), (9, 10, 99, 1, 0),
+        (10, 11, 99, 1, 0), (13, 15, 99, 1, 0), (14, 19, 4, 1, 0), (15, 20, 6, 1, 0), (16, 21, 99, 1, 0), (18, 23, 99, 1, 0),
+        (2, 2, 2, 0, 1), (3, 3, 3, 0, 2), (4, 4, 1, 0, 3), (11, 12, 99, 0, 4), (17, 5, 99, 0, 5), (19, 22, 99, 0, 6),
+        (20, 18, 99, 0, 7), (27, 26, 99, 2, 8), (24, 17, 99, 0, 9), (22, 27, 99, 0, 10),
+    ];
+
     /// <summary>The eight track colours rekordbox puts in every export.</summary>
     public static readonly string[] StandardColors = ["Pink", "Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple"];
 
