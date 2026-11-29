@@ -1,0 +1,15 @@
+name: diag
+on: push
+jobs:
+  d:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet restore src/Tagr.App/Tagr.App.csproj -p:Platform=x64
+      - shell: pwsh
+        run: |
+          Get-ChildItem $env:USERPROFILE\.nuget\packages -Recurse -Include *.targets,*.props | Select-String -Pattern 'GetLatestMSVCVersion' -List | ForEach-Object { $_.Path }
+          $f = Get-ChildItem $env:USERPROFILE\.nuget\packages -Recurse -Include *.targets,*.props | Select-String -Pattern 'GetLatestMSVCVersion' -List | Select-Object -First 1
+          if ($f) { Get-Content $f.Path | Select-String -Pattern 'GetLatestMSVCVersion|MSVC|Condition|Target Name|VCTools|VsInstallRoot|VSInstallDir' | ForEach-Object { "$($_.LineNumber): $($_.Line)" } }
