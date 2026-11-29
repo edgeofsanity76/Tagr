@@ -12,6 +12,8 @@
     <!-- Unpackaged: runs as a plain .exe, no MSIX install needed. -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- Use the MSIX/PRI build tools from the NuGet package, so the dotnet CLI can build without Visual Studio. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.250310001" />
