@@ -1,9 +1,24 @@
 <Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+    <Platform Name="ARM64" />
+  </Configurations>
   <Folder Name="/src/">
-    <Project Path="src/Tagr.Core/Tagr.Core.csproj" />
-    <Project Path="src/Tagr.App/Tagr.App.csproj" />
+    <Project Path="src/Tagr.Core/Tagr.Core.csproj">
+      <Platform Project="Any CPU" />
+    </Project>
+    <Project Path="src/Tagr.App/Tagr.App.csproj">
+      <Platform Solution="*|x64" Project="x64" />
+      <Platform Solution="*|x86" Project="x86" />
+      <Platform Solution="*|ARM64" Project="ARM64" />
+    </Project>
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Tagr.Core.Tests/Tagr.Core.Tests.csproj" />
+    <Project Path="tests/Tagr.Core.Tests/Tagr.Core.Tests.csproj">
+      <Platform Project="Any CPU" />
+    </Project>
   </Folder>
 </Solution>
