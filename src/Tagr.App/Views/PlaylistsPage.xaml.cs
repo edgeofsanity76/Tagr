@@ -77,6 +77,36 @@ public sealed partial class PlaylistsPage : Page
         await Save(path, ViewModel.ToM3u());
     }
 
+    /// <summary>Exports the playlist to a USB drive in the format Pioneer players (XDJ, CDJ) read.</summary>
+    private async void ExportUsb_Click(object sender, RoutedEventArgs e)
+    {
+        var root = await FolderPickerHelper.PickAsync();
+        if (root is null) return;
+
+        var existing = File.Exists(Path.Combine(root, "PIONEER", "rekordbox", "export.pdb"));
+        var size = ViewModel.TotalBytes / (1024.0 * 1024.0);
+        var dialog = new ContentDialog
+        {
+            Title = "Export to USB for Pioneer players",
+            Content = new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                Text = $"Tagr will copy {ViewModel.Rows.Count:N0} songs (about {size:N0} MB) to {root}Contents and write the playlist \"{ViewModel.SafeName}\" " +
+                       $"to {root}PIONEER\\rekordbox\\export.pdb.\n\n" +
+                       (existing
+                           ? "⚠ This drive already has a rekordbox export. It will be REPLACED by this playlist (songs already in Contents are kept). Use a spare drive if you want to keep it.\n\n"
+                           : "") +
+                       "This is an early version: there are no waveforms or beatgrids yet. Try it on a spare drive first.",
+            },
+            PrimaryButtonText = existing ? "Replace and export" : "Export",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        await ViewModel.ExportToUsbAsync(root);
+    }
+
     private async void SaveRekordbox_Click(object sender, RoutedEventArgs e)
     {
         var path = await SavePickerHelper.PickAsync(ViewModel.SafeName, "Rekordbox XML", ".xml");

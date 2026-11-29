@@ -218,6 +218,40 @@ public sealed class PlaylistsViewModel : ObservableObject
 
     public void ReportSaved(string path) => StatusText = $"Saved {System.IO.Path.GetFileName(path)}.";
 
+    /// <summary>Total size of the playlist's files, for the confirmation before exporting.</summary>
+    public long TotalBytes => Rows.Sum(r => { try { return new FileInfo(r.Path).Length; } catch (IOException) { return 0L; } });
+
+    /// <summary>Copies the playlist's songs to the drive and writes the rekordbox database for Pioneer players.</summary>
+    public async Task ExportToUsbAsync(string driveRoot)
+    {
+        if (Rows.Count == 0) return;
+        _cts = new CancellationTokenSource();
+        IsBusy = true;
+        try
+        {
+            var playlist = new Tagr.Core.Rekordbox.UsbPlaylist(SafeName, Rows.Select(r => r.Track.Track).ToList());
+            var progress = new Progress<(int Done, int Total, string Step)>(p =>
+                StatusText = p.Done < p.Total ? $"{p.Step}… {p.Done:N0} of {p.Total:N0}" : $"{p.Step}…");
+            var result = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExportAsync(driveRoot, [playlist], progress, _cts.Token));
+            StatusText = $"Exported \"{SafeName}\" to {driveRoot}: {result.Tracks:N0} songs ({result.Copied:N0} copied, the rest were already there). " +
+                         "Eject the drive safely before unplugging it.";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Export stopped. The drive's rekordbox database was not changed.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't export to {driveRoot}: {ex.Message}";
+        }
+        finally
+        {
+            _cts.Dispose();
+            _cts = null;
+            IsBusy = false;
+        }
+    }
+
     private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         // Renumber and recount start times after every change, including drag-and-drop reordering.

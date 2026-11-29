@@ -1,0 +1,196 @@
+using Tagr.Core.Models;
+
+namespace Tagr.Core.Rekordbox;
+
+/// <summary>A playlist to put on the drive.</summary>
+public sealed record UsbPlaylist(string Name, IReadOnlyList<TrackFile> Tracks);
+
+public sealed record UsbExportResult(int Tracks, int Copied, int Playlists, string DatabasePath);
+
+/// <summary>
+/// Writes a rekordbox-style USB export that Pioneer players read: the songs under /Contents/Artist/Album/, and the
+/// device database at /PIONEER/rekordbox/export.pdb with tracks, artists, albums, genres, colours and playlists.
+/// </summary>
+public static class RekordboxUsbExport
+{
+    public static async Task<UsbExportResult> ExportAsync(
+        string driveRoot,
+        IReadOnlyList<UsbPlaylist> playlists,
+        IProgress<(int Done, int Total, string Step)>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var tracks = playlists.SelectMany(p => p.Tracks)
+            .Where(t => !t.HasError)
+            .DistinctBy(t => t.Path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var plan = Plan(tracks);
+        var copied = 0;
+        for (var i = 0; i < plan.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report((i, plan.Count, "Copying songs"));
+            var target = Path.Combine(driveRoot, plan[i].DrivePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+            var source = new FileInfo(plan[i].Track.Path);
+            var existing = new FileInfo(target);
+            if (existing.Exists && existing.Length == source.Length) continue; // already there from an earlier export
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            await CopyAsync(source.FullName, target, cancellationToken).ConfigureAwait(false);
+            copied++;
+        }
+
+        progress?.Report((plan.Count, plan.Count, "Writing the rekordbox database"));
+        var pdb = BuildDatabase(plan, playlists, DateTime.Now);
+        var dbPath = Path.Combine(driveRoot, "PIONEER", "rekordbox", "export.pdb");
+        Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
+        var temp = dbPath + ".tmp";
+        await File.WriteAllBytesAsync(temp, pdb, cancellationToken).ConfigureAwait(false);
+        File.Move(temp, dbPath, overwrite: true);
+
+        return new UsbExportResult(plan.Count, copied, playlists.Count, dbPath);
+    }
+
+    /// <summary>Where each song goes on the drive, and its audio details.</summary>
+    public sealed record PlannedTrack(TrackFile Track, string DrivePath, uint SampleRate, uint BitrateKbps, ushort SampleDepth, uint FileSize);
+
+    public static List<PlannedTrack> Plan(IReadOnlyList<TrackFile> tracks)
+    {
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var plan = new List<PlannedTrack>(tracks.Count);
+        foreach (var t in tracks)
+        {
+            var artist = Segment(t.Current.AlbumArtist ?? t.Current.Artist ?? t.ParsedName.Artist, "Unknown Artist");
+            var album = Segment(t.Current.Album, "Unknown Album");
+            var name = Path.GetFileNameWithoutExtension(t.Path);
+            var ext = Path.GetExtension(t.Path).ToLowerInvariant();
+            var file = Segment(name, "Track") + ext;
+            var path = $"/Contents/{artist}/{album}/{file}";
+            for (var n = 2; !used.Add(path); n++) path = $"/Contents/{artist}/{album}/{Segment(name, "Track")} ({n}){ext}";
+
+            uint sampleRate = 44100, bitrate = 0;
+            ushort depth = 16;
+            uint size = 0;
+            try
+            {
+                size = (uint)Math.Min(uint.MaxValue, new FileInfo(t.Path).Length);
+                using var f = TagLib.File.Create(t.Path, TagLib.ReadStyle.Average);
+                if (f.Properties is { } p)
+                {
+                    if (p.AudioSampleRate > 0) sampleRate = (uint)p.AudioSampleRate;
+                    if (p.AudioBitrate > 0) bitrate = (uint)p.AudioBitrate;
+                    if (p.BitsPerSample > 0) depth = (ushort)p.BitsPerSample;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagLib.CorruptFileException or TagLib.UnsupportedFormatException)
+            {
+                // Keep the defaults; the player reads the real values from the file.
+            }
+            plan.Add(new PlannedTrack(t, path, sampleRate, bitrate, depth, size));
+        }
+        return plan;
+    }
+
+    /// <summary>Builds export.pdb for the planned tracks and playlists.</summary>
+    public static byte[] BuildDatabase(IReadOnlyList<PlannedTrack> plan, IReadOnlyList<UsbPlaylist> playlists, DateTime now)
+    {
+        var db = new PdbWriter();
+        var artists = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+        var albums = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+        var genres = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+
+        uint Artist(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return 0;
+            name = name.Trim();
+            if (artists.TryGetValue(name, out var id)) return id;
+            id = (uint)artists.Count + 1;
+            artists[name] = id;
+            var captured = name;
+            db.Add(PdbTable.Artists, i => PdbRows.Artist(id, captured, i));
+            return id;
+        }
+
+        uint Album(string? name, string? albumArtist)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return 0;
+            name = name.Trim();
+            if (albums.TryGetValue(name, out var id)) return id;
+            id = (uint)albums.Count + 1;
+            albums[name] = id;
+            var artistId = Artist(albumArtist);
+            var captured = name;
+            db.Add(PdbTable.Albums, i => PdbRows.Album(id, captured, artistId, i));
+            return id;
+        }
+
+        uint Genre(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return 0;
+            name = name.Trim();
+            if (genres.TryGetValue(name, out var id)) return id;
+            id = (uint)genres.Count + 1;
+            genres[name] = id;
+            db.Add(PdbTable.Genres, PdbRows.IdName(id, name));
+            return id;
+        }
+
+        var trackIds = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+        var date = now.ToString("yyyy-MM-dd");
+        foreach (var p in plan)
+        {
+            var tags = p.Track.Current;
+            var row = new PdbTrack
+            {
+                Id = (uint)trackIds.Count + 1,
+                Title = tags.Title ?? p.Track.ParsedName.Title,
+                ArtistId = Artist(tags.Artist ?? p.Track.ParsedName.Artist),
+                AlbumId = Album(tags.Album, tags.AlbumArtist),
+                GenreId = Genre(tags.Genre),
+                TrackNumber = tags.TrackNumber ?? 0,
+                Year = (ushort)Math.Min(tags.Year ?? 0, 9999),
+                DurationSeconds = (ushort)Math.Min(ushort.MaxValue, Math.Round(p.Track.Duration?.TotalSeconds ?? 0)),
+                SampleRate = p.SampleRate,
+                SampleDepth = p.SampleDepth,
+                BitrateKbps = p.BitrateKbps,
+                FileSize = p.FileSize,
+                FilePath = p.DrivePath,
+                DateAdded = date,
+            };
+            trackIds[p.Track.Path] = row.Id;
+            db.Add(PdbTable.Tracks, i => PdbRows.Track(row, i));
+        }
+
+        for (var c = 0; c < PdbRows.StandardColors.Length; c++)
+            db.Add(PdbTable.Colors, PdbRows.Color((ushort)(c + 1), PdbRows.StandardColors[c]));
+
+        for (var p = 0; p < playlists.Count; p++)
+        {
+            var playlistId = (uint)p + 1;
+            db.Add(PdbTable.PlaylistTree, PdbRows.PlaylistTreeNode(playlistId, 0, (uint)p, isFolder: false, playlists[p].Name));
+            var position = 1u;
+            foreach (var t in playlists[p].Tracks)
+                if (trackIds.TryGetValue(t.Path, out var trackId))
+                    db.Add(PdbTable.PlaylistEntries, PdbRows.PlaylistEntry(position++, trackId, playlistId));
+        }
+
+        return db.Build();
+    }
+
+    /// <summary>A safe folder or file name for FAT32/exFAT drives.</summary>
+    private static string Segment(string? value, string fallback)
+    {
+        var invalid = Path.GetInvalidFileNameChars().Concat(['/', '\\', ':', '*', '?', '"', '<', '>', '|']).ToHashSet();
+        var cleaned = new string((value ?? "").Select(c => invalid.Contains(c) || c < 32 ? '_' : c).ToArray()).Trim().TrimEnd('.');
+        if (cleaned.Length > 80) cleaned = cleaned[..80].TrimEnd('.', ' ');
+        return cleaned.Length == 0 ? fallback : cleaned;
+    }
+
+    private static async Task CopyAsync(string source, string target, CancellationToken ct)
+    {
+        var temp = target + ".part";
+        await using (var from = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true))
+        await using (var to = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
+            await from.CopyToAsync(to, ct).ConfigureAwait(false);
+        File.Move(temp, target, overwrite: true);
+    }
+}

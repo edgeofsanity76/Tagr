@@ -110,6 +110,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBox PlaceholderText="Playlist name" MaxWidth="360" HorizontalAlignment="Left" MinWidth="240"
@@ -154,7 +155,15 @@
                         <TextBlock Text="Save for Rekordbox" />
                     </StackPanel>
                 </Button>
-                <Button Grid.Column="6" VerticalAlignment="Center" Click="Clear_Click"
+                <Button Grid.Column="6" VerticalAlignment="Center" Click="ExportUsb_Click"
+                        IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
+                        ToolTipService.ToolTip="Copy the songs to a USB drive with a rekordbox database, for Pioneer players such as the XDJ-RX2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE88E;" FontSize="14" />
+                        <TextBlock Text="Export to USB…" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="7" VerticalAlignment="Center" Click="Clear_Click"
                         IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Clear the playlist">
                     <FontIcon Glyph="&#xE74D;" FontSize="14" />
                 </Button>
