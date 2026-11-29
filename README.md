@@ -22,6 +22,9 @@ Built with C# on .NET 10 and WinUI 3.
    - **Ready to update**: one confident match. These are ticked for you.
    - **Needs your decision**: matches disagree (for example the same song on an album and a compilation with different years) or the match is weak. Pick the right one from the drop-down.
    - **No match**: nothing close was found.
+   - Results appear as each track is looked up. Click the Artist, Album, Year, Genre or Status heading (or use **Group by**) to group the list.
+   - Click any Title, Artist, Album, Year or Genre cell to type a value yourself. Typed values win over the match and tick the row. Nothing is written until **Apply**.
+   - Filter by tag: choose a tag (or Any tag), then *contains*, *is*, *is empty* or *is not empty*. **Accept all** and **Clear all** only affect the tracks shown.
 3. Choose **Update** (fill in missing tags only) or **Overwrite** (replace existing tags), then press **Apply**. Nothing is written before that.
 4. **Undo last update** puts the files back as they were. Undo history is kept in `%LocalAppData%\Tagr\undo`.
 

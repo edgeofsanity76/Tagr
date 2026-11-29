@@ -7,6 +7,17 @@
     NavigationCacheMode="Required">
 
     <Page.Resources>
+        <!-- An edit box that looks like plain text until you point at it or click into it -->
+        <Style x:Key="InlineEdit" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,4,6,4" />
+            <Setter Property="Margin" Value="-6,-4,0,0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="ToolTipService.ToolTip" Value="Click to edit. Press Enter or Tab to move on." />
+        </Style>
         <!-- Feeds the list when it is grouped; the code-behind switches between this and the flat list -->
         <CollectionViewSource x:Name="GroupedRows" IsSourceGrouped="True" />
     </Page.Resources>
@@ -92,22 +103,56 @@
             </Grid>
         </Border>
 
-        <!-- Tabs, grouping and bulk actions -->
-        <Grid Grid.Row="3" ColumnSpacing="8">
+        <!-- Tabs, then filter, grouping and bulk actions -->
+        <StackPanel Grid.Row="3" Spacing="8">
+        <SelectorBar x:Name="Sections" SelectionChanged="Sections_SelectionChanged">
+            <SelectorBarItem Text="{x:Bind ViewModel.AllHeader, Mode=OneWay}" />
+            <SelectorBarItem Text="{x:Bind ViewModel.DecisionHeader, Mode=OneWay}" />
+            <SelectorBarItem Text="{x:Bind ViewModel.ReadyHeader, Mode=OneWay}" />
+            <SelectorBarItem Text="{x:Bind ViewModel.NoMatchHeader, Mode=OneWay}" />
+            <SelectorBarItem Text="{x:Bind ViewModel.UpToDateHeader, Mode=OneWay}" />
+        </SelectorBar>
+        <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MaxWidth="320" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <SelectorBar x:Name="Sections" SelectionChanged="Sections_SelectionChanged">
-                <SelectorBarItem Text="{x:Bind ViewModel.AllHeader, Mode=OneWay}" />
-                <SelectorBarItem Text="{x:Bind ViewModel.DecisionHeader, Mode=OneWay}" />
-                <SelectorBarItem Text="{x:Bind ViewModel.ReadyHeader, Mode=OneWay}" />
-                <SelectorBarItem Text="{x:Bind ViewModel.NoMatchHeader, Mode=OneWay}" />
-                <SelectorBarItem Text="{x:Bind ViewModel.UpToDateHeader, Mode=OneWay}" />
-            </SelectorBar>
-            <ComboBox Grid.Column="1" VerticalAlignment="Center" MinWidth="160"
+            <!-- Filter by tag: [which tag] [how] [text] -->
+            <ComboBox VerticalAlignment="Center" MinWidth="120" ToolTipService.ToolTip="Which tag to filter on"
+                      SelectedIndex="{x:Bind ViewModel.FilterFieldIndex, Mode=TwoWay}">
+                <!-- Any tag, then the TagField order, then file name -->
+                <x:String>Any tag</x:String>
+                <x:String>Title</x:String>
+                <x:String>Artist</x:String>
+                <x:String>Album</x:String>
+                <x:String>Year</x:String>
+                <x:String>Genre</x:String>
+                <x:String>File name</x:String>
+            </ComboBox>
+            <ComboBox Grid.Column="1" VerticalAlignment="Center" MinWidth="120"
+                      SelectedIndex="{x:Bind ViewModel.FilterOpIndex, Mode=TwoWay}">
+                <x:String>contains</x:String>
+                <x:String>is</x:String>
+                <x:String>is empty</x:String>
+                <x:String>is not empty</x:String>
+            </ComboBox>
+            <TextBox Grid.Column="2" VerticalAlignment="Center" PlaceholderText="Filter text"
+                     Text="{x:Bind ViewModel.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{x:Bind ViewModel.FilterNeedsText, Mode=OneWay}" />
+            <Button Grid.Column="3" VerticalAlignment="Center" Click="ClearFilter_Click"
+                    Visibility="{x:Bind ViewModel.IsFiltered, Mode=OneWay}" ToolTipService.ToolTip="Clear the filter">
+                <FontIcon Glyph="&#xE711;" FontSize="12" />
+            </Button>
+            <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7"
+                       Text="{x:Bind ViewModel.FilterSummary, Mode=OneWay}" />
+            <ComboBox Grid.Column="6" VerticalAlignment="Center" MinWidth="160"
                       PlaceholderText="Group by"
                       SelectedIndex="{x:Bind ViewModel.GroupByIndex, Mode=TwoWay}"
                       ToolTipService.ToolTip="Group the list by a column. You can also click a column heading.">
@@ -120,10 +165,12 @@
                 <x:String>Group by genre</x:String>
                 <x:String>Group by folder</x:String>
             </ComboBox>
-            <Button Grid.Column="2" VerticalAlignment="Center" Click="AcceptAll_Click"
-                    ToolTipService.ToolTip="Tick every track in this list that has a suggested match">Accept all</Button>
-            <Button Grid.Column="3" VerticalAlignment="Center" Click="ClearAll_Click">Clear all</Button>
+            <Button Grid.Column="7" VerticalAlignment="Center" Click="AcceptAll_Click"
+                    ToolTipService.ToolTip="Tick every track shown (after the tab and filter) that has a match or edits">Accept all</Button>
+            <Button Grid.Column="8" VerticalAlignment="Center" Click="ClearAll_Click"
+                    ToolTipService.ToolTip="Untick every track shown">Clear all</Button>
         </Grid>
+        </StackPanel>
 
         <!-- Results -->
         <Border Grid.Row="4" Style="{StaticResource CardStyle}" Padding="0">
@@ -151,7 +198,7 @@
                         <ColumnDefinition Width="3*" />
                         <ColumnDefinition Width="2*" />
                         <ColumnDefinition Width="2*" />
-                        <ColumnDefinition Width="56" />
+                        <ColumnDefinition Width="64" />
                         <ColumnDefinition Width="1.5*" />
                         <ColumnDefinition Width="120" />
                         <ColumnDefinition Width="4*" />
@@ -170,7 +217,7 @@
                     <TextBlock Grid.Column="7" Text="Match and changes" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                 </Grid>
 
-                <ListView x:Name="Results" Grid.Row="1" Padding="0,4,0,4" SelectionMode="None">
+                <ListView x:Name="Results" Grid.Row="1" Padding="0,4,0,4" SelectionMode="None" PreviewKeyDown="Results_PreviewKeyDown">
                     <ListView.GroupStyle>
                         <GroupStyle HidesIfEmpty="True">
                             <GroupStyle.HeaderTemplate>
@@ -189,23 +236,31 @@
                                     <ColumnDefinition Width="3*" />
                                     <ColumnDefinition Width="2*" />
                                     <ColumnDefinition Width="2*" />
-                                    <ColumnDefinition Width="56" />
+                                    <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="1.5*" />
                                     <ColumnDefinition Width="120" />
                                     <ColumnDefinition Width="4*" />
                                 </Grid.ColumnDefinitions>
                                 <CheckBox MinWidth="0" VerticalAlignment="Top"
                                           IsChecked="{x:Bind IsAccepted, Mode=TwoWay}"
-                                          IsEnabled="{x:Bind HasCandidates}"
-                                          ToolTipService.ToolTip="Apply this match" />
+                                          IsEnabled="{x:Bind CanAccept, Mode=OneWay}"
+                                          ToolTipService.ToolTip="Apply this track's new tags" />
+                                <!-- Editable cells: they show the new tags when ticked, the current tags otherwise -->
                                 <StackPanel Grid.Column="1" Spacing="2" ToolTipService.ToolTip="{x:Bind Track.Path}">
-                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                    <TextBox Style="{StaticResource InlineEdit}" FontWeight="SemiBold"
+                                             Text="{x:Bind TitleValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                             PlaceholderText="{x:Bind TitlePlaceholder}" />
                                     <TextBlock Text="{x:Bind FileName}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Text="{x:Bind Artist}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="3" Text="{x:Bind Album}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="4" Text="{x:Bind Year}" />
-                                <TextBlock Grid.Column="5" Text="{x:Bind Genre}" TextTrimming="CharacterEllipsis" />
+                                <TextBox Grid.Column="2" Style="{StaticResource InlineEdit}"
+                                         Text="{x:Bind ArtistValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         PlaceholderText="{x:Bind ArtistPlaceholder}" />
+                                <TextBox Grid.Column="3" Style="{StaticResource InlineEdit}"
+                                         Text="{x:Bind AlbumValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                <TextBox Grid.Column="4" Style="{StaticResource InlineEdit}" MaxLength="4" InputScope="Number"
+                                         Text="{x:Bind YearValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                <TextBox Grid.Column="5" Style="{StaticResource InlineEdit}"
+                                         Text="{x:Bind GenreValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                 <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top"
                                             ToolTipService.ToolTip="{x:Bind Reason}">
                                     <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{x:Bind StatusBrush}" />

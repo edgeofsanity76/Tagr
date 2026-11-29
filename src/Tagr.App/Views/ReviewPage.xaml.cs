@@ -60,6 +60,17 @@ public sealed partial class ReviewPage : Page
         if (index >= 0) ViewModel.SetSection(index == 0 ? null : (ReviewSection)(index - 1));
     }
 
+    private void ClearFilter_Click(object sender, RoutedEventArgs e) => ViewModel.ClearFilter();
+
+    /// <summary>Enter in an edit box saves it and moves to the next cell, like Tab.</summary>
+    private void Results_PreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter || e.OriginalSource is not TextBox) return;
+        e.Handled = Microsoft.UI.Xaml.Input.FocusManager.TryMoveFocus(
+            Microsoft.UI.Xaml.Input.FocusNavigationDirection.Next,
+            new Microsoft.UI.Xaml.Input.FindNextElementOptions { SearchRoot = XamlRoot.Content });
+    }
+
     private void GroupHeading_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is string tag && Enum.TryParse<MatchGroupBy>(tag, out var by))

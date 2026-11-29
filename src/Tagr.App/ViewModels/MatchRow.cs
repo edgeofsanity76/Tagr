@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Tagr.Core.Matching;
 using Tagr.Core.Models;
 using Tagr.Core.Tagging;
@@ -24,10 +25,13 @@ public enum MatchGroupBy
     Folder,
 }
 
-/// <summary>One track on the Match &amp; update page: its current tags, the chosen match and what would change.</summary>
+/// <summary>
+/// One track on the Match &amp; update page: its current tags, the chosen match, anything typed in by hand and what would change.
+/// </summary>
 public sealed class MatchRow : ObservableObject
 {
     private const string Dash = "—";
+    private readonly TagEdits _edits = new();
     private int _selectedIndex;
     private bool? _isAccepted;
     private WriteMode _mode;
@@ -41,7 +45,6 @@ public sealed class MatchRow : ObservableObject
         Section = result.Status switch
         {
             MatchStatus.NeedsDecision => ReviewSection.NeedsDecision,
-            MatchStatus.NoMatch when result.Candidates.Count == 0 => ReviewSection.NoMatch,
             MatchStatus.NoMatch => ReviewSection.NoMatch,
             _ => HasChanges ? ReviewSection.Ready : ReviewSection.UpToDate,
         };
@@ -55,18 +58,30 @@ public sealed class MatchRow : ObservableObject
     public ReviewSection Section { get; }
     public IReadOnlyList<string> CandidateLabels { get; }
     public bool HasCandidates => CandidateLabels.Count > 0;
+    public bool HasEdits => _edits.Count > 0;
 
-    public string Title => Track.Current.Title ?? Track.ParsedName.Title;
-    public string Subtitle => $"{Track.Current.Artist ?? Track.ParsedName.Artist ?? "Unknown artist"} · {Track.FileName}";
+    /// <summary>The tick box works once there is something to apply: a match, or values typed in.</summary>
+    public bool CanAccept => HasCandidates || HasEdits;
+
     public string Reason => Result.Reason;
-
-    // Columns, showing the tags as they are in the file now.
-    public string Artist => Track.Current.Artist ?? Track.ParsedName.Artist ?? Dash;
-    public string Album => Track.Current.Album ?? Dash;
-    public string Year => Track.Current.Year?.ToString() ?? Dash;
-    public string Genre => Track.Current.Genre ?? Dash;
     public string FileName => Track.FileName;
     public string Folder => System.IO.Path.GetDirectoryName(Track.Path) ?? "";
+
+    /// <summary>
+    /// What the columns show: the tags the file will have after Apply when the row is ticked, otherwise the tags it has now.
+    /// </summary>
+    public TagData Shown => IsAccepted == true && Proposed is { } p ? p : Track.Current;
+
+    // Editable columns. Typing in one ticks the row; the value wins over both the file and the match.
+    public string TitleValue { get => TagEdits.Get(Shown, TagField.Title); set => Edit(TagField.Title, value); }
+    public string ArtistValue { get => TagEdits.Get(Shown, TagField.Artist); set => Edit(TagField.Artist, value); }
+    public string AlbumValue { get => TagEdits.Get(Shown, TagField.Album); set => Edit(TagField.Album, value); }
+    public string YearValue { get => TagEdits.Get(Shown, TagField.Year); set => Edit(TagField.Year, value); }
+    public string GenreValue { get => TagEdits.Get(Shown, TagField.Genre); set => Edit(TagField.Genre, value); }
+
+    // Shown in empty cells: what the file name suggests, or a dash.
+    public string TitlePlaceholder => Track.ParsedName.Title;
+    public string ArtistPlaceholder => Track.ParsedName.Artist ?? Dash;
 
     public string StatusText => Section switch
     {
@@ -84,17 +99,20 @@ public sealed class MatchRow : ObservableObject
         _ => "SystemFillColorSuccessBrush",
     }];
 
-    /// <summary>The heading this row falls under when the list is grouped.</summary>
+    /// <summary>The heading this row falls under when the list is grouped (uses the values shown in the columns).</summary>
     public string GroupKey(MatchGroupBy by) => by switch
     {
         MatchGroupBy.Status => StatusText,
-        MatchGroupBy.Artist => Missing(Track.Current.Artist ?? Track.ParsedName.Artist, "Unknown artist"),
-        MatchGroupBy.Album => Missing(Track.Current.Album, "No album"),
-        MatchGroupBy.Year => Track.Current.Year?.ToString() ?? "No year",
-        MatchGroupBy.Genre => Missing(Track.Current.Genre, "No genre"),
+        MatchGroupBy.Artist => Missing(Shown.Artist ?? Track.ParsedName.Artist, "Unknown artist"),
+        MatchGroupBy.Album => Missing(Shown.Album, "No album"),
+        MatchGroupBy.Year => Missing(TagEdits.Get(Shown, TagField.Year), "No year"),
+        MatchGroupBy.Genre => Missing(Shown.Genre, "No genre"),
         MatchGroupBy.Folder => Folder,
         _ => "",
     };
+
+    /// <summary>The value a filter looks at for <paramref name="field"/> (the value shown in the column).</summary>
+    public string FilterValue(TagField field) => TagEdits.Get(Shown, field);
 
     private static string Missing(string? value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 
@@ -114,8 +132,9 @@ public sealed class MatchRow : ObservableObject
         get => _isAccepted;
         set
         {
-            if (SetProperty(ref _isAccepted, value))
-                AcceptedChanged?.Invoke(this, EventArgs.Empty);
+            if (!SetProperty(ref _isAccepted, value)) return;
+            RaiseShownChanged(); // ticking or unticking switches the columns between new and current tags
+            AcceptedChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -124,7 +143,11 @@ public sealed class MatchRow : ObservableObject
     public ScoredCandidate? Selected =>
         _selectedIndex >= 0 && _selectedIndex < Result.Candidates.Count ? Result.Candidates[_selectedIndex] : null;
 
-    public TagData? Proposed => Selected is { } s ? TagMerger.Merge(Track.Current, s.Tags, _mode) : null;
+    /// <summary>What the chosen match would write, before anything typed in by hand.</summary>
+    private TagData? MatchedTags => Selected is { } s ? TagMerger.Merge(Track.Current, s.Tags, _mode) : null;
+
+    /// <summary>The tags that Apply would write: the chosen match (if any) with typed-in values on top.</summary>
+    public TagData? Proposed => MatchedTags is { } m ? _edits.ApplyTo(m) : HasEdits ? _edits.ApplyTo(Track.Current) : null;
 
     public bool HasChanges => Proposed is { } p && !TagWriter.Same(Track.Current, p);
 
@@ -137,7 +160,7 @@ public sealed class MatchRow : ObservableObject
     {
         get
         {
-            if (Proposed is not { } p) return Section == ReviewSection.NoMatch ? Reason : "Choose a match";
+            if (Proposed is not { } p) return Section == ReviewSection.NoMatch ? Reason + " Type tags in the columns to set them yourself." : "Choose a match";
             var c = Track.Current;
             var parts = new List<string>();
             Add(parts, "Title", c.Title, p.Title);
@@ -147,7 +170,8 @@ public sealed class MatchRow : ObservableObject
             Add(parts, "Year", c.Year?.ToString(), p.Year?.ToString());
             Add(parts, "Genre", c.Genre, p.Genre);
             Add(parts, "Track", c.TrackNumber?.ToString(), p.TrackNumber?.ToString());
-            return parts.Count == 0 ? "Already up to date" : string.Join("     ", parts);
+            var text = parts.Count == 0 ? "Already up to date" : string.Join("     ", parts);
+            return HasEdits ? "Edited · " + text : text;
         }
     }
 
@@ -158,11 +182,47 @@ public sealed class MatchRow : ObservableObject
         RaiseProposalChanged();
     }
 
+    private void Edit(TagField field, string? text)
+    {
+        if (TagEdits.Get(Shown, field) == (text ?? "").Trim()) return; // nothing actually changed
+
+        if (!_edits.Set(field, text, MatchedTags ?? Track.Current))
+        {
+            // Not a valid value (for example letters in Year): put the old value back once the edit has finished.
+            DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => OnPropertyChanged(FieldProperty(field)));
+            return;
+        }
+
+        if (HasChanges) IsAccepted = true; // typing a value means you want it written
+        RaiseProposalChanged();
+    }
+
+    private static string FieldProperty(TagField field) => field switch
+    {
+        TagField.Title => nameof(TitleValue),
+        TagField.Artist => nameof(ArtistValue),
+        TagField.Album => nameof(AlbumValue),
+        TagField.Year => nameof(YearValue),
+        _ => nameof(GenreValue),
+    };
+
+    private void RaiseShownChanged()
+    {
+        OnPropertyChanged(nameof(TitleValue));
+        OnPropertyChanged(nameof(ArtistValue));
+        OnPropertyChanged(nameof(AlbumValue));
+        OnPropertyChanged(nameof(YearValue));
+        OnPropertyChanged(nameof(GenreValue));
+    }
+
     private void RaiseProposalChanged()
     {
         OnPropertyChanged(nameof(ChangesText));
         OnPropertyChanged(nameof(ScoreText));
         OnPropertyChanged(nameof(HasChanges));
+        OnPropertyChanged(nameof(HasEdits));
+        OnPropertyChanged(nameof(CanAccept));
+        RaiseShownChanged();
         AcceptedChanged?.Invoke(this, EventArgs.Empty);
     }
 

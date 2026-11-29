@@ -59,6 +59,72 @@ public sealed class ReviewViewModel : ObservableObject
 
     public bool IsGrouped => _groupBy != MatchGroupBy.None;
 
+    // Tag filter: which tag, how to compare, and the text.
+    private int _filterFieldIndex;
+    private int _filterOpIndex;
+    private string _filterText = "";
+
+    /// <summary>0 is any tag, then Title, Artist, Album, Year, Genre (as <see cref="TagField"/> + 1), then file name.</summary>
+    public int FilterFieldIndex { get => _filterFieldIndex; set { if (value >= 0 && SetProperty(ref _filterFieldIndex, value)) FilterChanged(); } }
+
+    /// <summary>0 contains, 1 is exactly, 2 is empty, 3 is not empty.</summary>
+    public int FilterOpIndex
+    {
+        get => _filterOpIndex;
+        set
+        {
+            if (value < 0 || !SetProperty(ref _filterOpIndex, value)) return;
+            OnPropertyChanged(nameof(FilterNeedsText));
+            FilterChanged();
+        }
+    }
+
+    public string FilterText { get => _filterText; set { if (SetProperty(ref _filterText, value ?? "")) FilterChanged(); } }
+
+    /// <summary>"is empty" and "is not empty" don't need any text.</summary>
+    public bool FilterNeedsText => _filterOpIndex < 2;
+
+    public bool IsFiltered => _filterOpIndex >= 2 || _filterText.Trim().Length > 0;
+
+    public string FilterSummary => IsFiltered ? $"Showing {VisibleRows.Count:N0} of {_rows.Count(InSection):N0}" : "";
+
+    public void ClearFilter()
+    {
+        _filterText = "";
+        _filterOpIndex = 0;
+        _filterFieldIndex = 0;
+        OnPropertyChanged(nameof(FilterText));
+        OnPropertyChanged(nameof(FilterOpIndex));
+        OnPropertyChanged(nameof(FilterFieldIndex));
+        OnPropertyChanged(nameof(FilterNeedsText));
+        FilterChanged();
+    }
+
+    private void FilterChanged()
+    {
+        ApplySection();
+        OnPropertyChanged(nameof(IsFiltered));
+    }
+
+    private bool PassesFilter(MatchRow row)
+    {
+        if (!IsFiltered) return true;
+        var text = _filterText.Trim();
+        IEnumerable<string> values = _filterFieldIndex switch
+        {
+            0 => [.. Enum.GetValues<TagField>().Select(row.FilterValue), row.FileName],
+            >= 1 and <= 5 => [row.FilterValue((TagField)(_filterFieldIndex - 1))],
+            _ => [row.FileName],
+        };
+        return _filterOpIndex switch
+        {
+            0 => values.Any(v => v.Contains(text, StringComparison.CurrentCultureIgnoreCase)),
+            1 => values.Any(v => string.Equals(v.Trim(), text, StringComparison.CurrentCultureIgnoreCase)),
+            2 => values.Any(v => v.Trim().Length == 0),
+            _ => values.Any(v => v.Trim().Length > 0),
+        };
+    }
+
     /// <summary>Clicking a column heading groups by it; clicking it again turns grouping off.</summary>
     public void ToggleGroupBy(MatchGroupBy by) => GroupBy = GroupBy == by ? MatchGroupBy.None : by;
 
@@ -254,9 +320,10 @@ public sealed class ReviewViewModel : ObservableObject
             var row = new MatchRow(result, mode);
             row.AcceptedChanged += OnRowChanged;
             _rows.Add(row);
-            if (InSection(row)) AddVisible(VisibleRows, VisibleGroups, row);
+            if (InSection(row) && PassesFilter(row)) AddVisible(VisibleRows, VisibleGroups, row);
         }
         RefreshCounts();
+        OnPropertyChanged(nameof(FilterSummary));
     }
 
     public async Task ApplyAsync()
@@ -343,10 +410,10 @@ public sealed class ReviewViewModel : ObservableObject
         ApplySection();
     }
 
-    /// <summary>Ticks every row in the current tab that has a suggested match.</summary>
+    /// <summary>Ticks (or unticks) every row in the list as shown, after the tab and filter, that has something to apply.</summary>
     public void AcceptAllInSection(bool accept)
     {
-        foreach (var row in _rows.Where(r => InSection(r) && r.Selected is not null))
+        foreach (var row in VisibleRows.Where(r => r.Selected is not null || r.HasEdits).ToList())
             row.IsAccepted = accept;
     }
 
@@ -366,9 +433,10 @@ public sealed class ReviewViewModel : ObservableObject
     {
         var rows = new ObservableCollection<MatchRow>();
         var groups = new ObservableCollection<MatchGroup>();
-        foreach (var row in _rows.Where(InSection)) AddVisible(rows, groups, row);
+        foreach (var row in _rows.Where(r => InSection(r) && PassesFilter(r))) AddVisible(rows, groups, row);
         VisibleRows = rows;
         VisibleGroups = groups;
+        OnPropertyChanged(nameof(FilterSummary));
     }
 
     private void AddVisible(ObservableCollection<MatchRow> rows, ObservableCollection<MatchGroup> groups, MatchRow row)
