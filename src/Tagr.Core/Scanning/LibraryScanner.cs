@@ -1,0 +1,82 @@
+using System.Collections.Concurrent;
+using Tagr.Core.Models;
+
+namespace Tagr.Core.Scanning;
+
+/// <summary>Finds MP3 files under a folder and reads their tags in parallel.</summary>
+public sealed class LibraryScanner
+{
+    private static readonly EnumerationOptions Enumeration = new()
+    {
+        RecurseSubdirectories = true,
+        IgnoreInaccessible = true,
+        MatchCasing = MatchCasing.CaseInsensitive,
+        AttributesToSkip = FileAttributes.System | FileAttributes.Hidden,
+    };
+
+    public async Task<IReadOnlyList<TrackFile>> ScanAsync(
+        string rootFolder,
+        int maxParallelism,
+        IProgress<ScanProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        progress?.Report(new ScanProgress(0, 0));
+
+        var paths = await Task.Run(
+            () => Directory.EnumerateFiles(rootFolder, "*.mp3", Enumeration).ToList(),
+            cancellationToken);
+
+        var results = new ConcurrentBag<TrackFile>();
+        var processed = 0;
+        var reportEvery = Math.Max(1, paths.Count / 200);
+        progress?.Report(new ScanProgress(0, paths.Count));
+
+        var options = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = Math.Max(1, maxParallelism),
+            CancellationToken = cancellationToken,
+        };
+
+        await Parallel.ForEachAsync(paths, options, (path, ct) =>
+        {
+            results.Add(ReadTrack(path));
+            var done = Interlocked.Increment(ref processed);
+            if (done % reportEvery == 0 || done == paths.Count)
+                progress?.Report(new ScanProgress(done, paths.Count));
+            return ValueTask.CompletedTask;
+        });
+
+        return results.OrderBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public static TrackFile ReadTrack(string path)
+    {
+        var parsed = FileNameParser.Parse(path);
+        try
+        {
+            using var file = TagLib.File.Create(path, TagLib.ReadStyle.None);
+            var tag = file.Tag;
+            var tags = new TagData
+            {
+                Title = Clean(tag.Title),
+                Artist = Clean(tag.FirstPerformer),
+                AlbumArtist = Clean(tag.FirstAlbumArtist),
+                Album = Clean(tag.Album),
+                Year = tag.Year == 0 ? null : tag.Year,
+                Genre = Clean(tag.FirstGenre),
+                TrackNumber = tag.Track == 0 ? null : tag.Track,
+            };
+            return new TrackFile(path, tags, parsed);
+        }
+        catch (Exception ex) when (ex is TagLib.CorruptFileException or TagLib.UnsupportedFormatException or IOException or UnauthorizedAccessException)
+        {
+            return new TrackFile(path, TagData.Empty, parsed, ex.Message);
+        }
+    }
+
+    private static string? Clean(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return value.Trim().TrimEnd('\0');
+    }
+}

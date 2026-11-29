@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tagr.Core/Tagr.Core.csproj" />
+    <Project Path="src/Tagr.App/Tagr.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tagr.Core.Tests/Tagr.Core.Tests.csproj" />
+  </Folder>
+</Solution>
