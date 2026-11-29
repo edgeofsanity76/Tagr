@@ -1,0 +1,214 @@
+using System.Text.RegularExpressions;
+using Tagr.Core.Matching;
+using Tagr.Core.Models;
+
+namespace Tagr.Core.Playlists;
+
+public sealed record PlaylistRequest(
+    PlaylistTheme Theme,
+    Crowd Crowd,
+    TimeSpan Target,
+    int Seed = 0,
+    bool AvoidExplicit = false,
+    int? CurrentYear = null)
+{
+    public int Year => CurrentYear ?? DateTime.Now.Year;
+
+    /// <summary>The library folders. Years in their names are ignored (they describe the whole collection, not a song).</summary>
+    public IReadOnlyList<string> LibraryRoots { get; init; } = [];
+}
+
+/// <summary>A library track with how well it suits the request and why.</summary>
+public sealed record RankedTrack(TrackFile Track, double Score, string Reason, int? Year = null)
+{
+    public string Artist => Track.Current.Artist ?? Track.ParsedName.Artist ?? "Unknown artist";
+    public string Title => Track.Current.Title ?? Track.ParsedName.Title;
+    public TimeSpan Duration => Track.Duration ?? TimeSpan.Zero;
+}
+
+public sealed record Playlist(IReadOnlyList<RankedTrack> Tracks, TimeSpan Target)
+{
+    public TimeSpan Total => TimeSpan.FromTicks(Tracks.Sum(t => t.Duration.Ticks));
+
+    /// <summary>How many suitable songs the library had to choose from.</summary>
+    public int Candidates { get; init; }
+}
+
+/// <summary>Picks songs from the library for a theme, a crowd and a length.</summary>
+public static partial class PlaylistBuilder
+{
+    /// <summary>Songs shorter than this are skipped (intros, jingles, skits).</summary>
+    public static readonly TimeSpan MinLength = TimeSpan.FromSeconds(75);
+
+    /// <summary>Songs longer than this are skipped (megamixes, continuous mixes).</summary>
+    public static readonly TimeSpan MaxLength = TimeSpan.FromMinutes(12);
+
+    /// <summary>The playlist may end this far over the target, so it isn't left short.</summary>
+    public static readonly TimeSpan Overrun = TimeSpan.FromMinutes(3);
+
+    /// <summary>Identifies a song regardless of which file or compilation it is on.</summary>
+    public static string SongKey(TrackFile t) =>
+        $"{MatchScorer.Normalize(t.Current.Artist ?? t.ParsedName.Artist)}|{MatchScorer.Normalize(t.Current.Title ?? t.ParsedName.Title)}";
+
+    /// <summary>
+    /// Every suitable song, best first. Duplicates (the same song on several compilations) appear once.
+    /// Songs ruled out by the theme, the theme's years, explicit lyrics or their length are left out.
+    /// </summary>
+    public static IReadOnlyList<RankedTrack> Rank(
+        IEnumerable<TrackFile> library, PlaylistRequest request, IReadOnlyDictionary<string, Popularity>? popularity = null)
+    {
+        var theme = request.Theme;
+        var keywords = Matcher(theme.Keywords);
+        var avoid = Matcher(theme.Avoid);
+        var (eraFrom, eraTo) = request.Crowd.Window(request.Year);
+
+        var ranked = new List<RankedTrack>();
+        foreach (var group in library
+                     .Where(t => !t.HasError && t.Duration is { } d && d >= MinLength && d <= MaxLength)
+                     .GroupBy(SongKey))
+        {
+            // Of several copies, keep the one with the most complete tags.
+            var track = group.OrderBy(t => t.Current.MissingFields().Count).First();
+            var tags = track.Current;
+            var title = tags.Title ?? track.ParsedName.Title;
+            var text = $"{title} {tags.Album}";
+            var year = OriginalYear(track, request.LibraryRoots, request.Year);
+
+            if (avoid?.IsMatch(text) == true) continue;
+            if (!theme.UseCrowdEra && (year is null || year < (theme.FromYear ?? int.MinValue) || year > (theme.ToYear ?? int.MaxValue))) continue;
+
+            var pop = popularity?.GetValueOrDefault(group.Key);
+            if (request.AvoidExplicit && pop?.Explicit == true) continue;
+
+            // Theme: a keyword in the title counts most, in the album name a little less.
+            var keywordFit = keywords is null ? 0 : keywords.IsMatch(title) ? 1 : keywords.IsMatch(tags.Album ?? "") ? 0.7 : 0;
+            if (theme.KeywordsRequired && keywordFit == 0) continue;
+            var genreFit = GenreFit(tags.Genre, theme.Genres);
+            var themeFit = theme.Genres.Count == 0
+                ? (keywords is null ? 0.5 : keywordFit)
+                : Math.Min(1, 0.7 * genreFit + 0.6 * keywordFit);
+
+            // Era: songs from the crowd's nostalgia window, fading out over a few years either side.
+            var eraFit = !theme.UseCrowdEra || request.Crowd.IsEveryone ? 1
+                : year is null ? 0.35
+                : year < eraFrom ? Math.Exp(-(eraFrom - year.Value) / 4.0)
+                : year > eraTo ? Math.Exp(-(year.Value - eraTo) / 4.0)
+                : 1;
+
+            var popFit = pop?.Score ?? 0.5; // unknown: neither helps nor hurts
+            var score = 0.40 * themeFit + 0.35 * eraFit + 0.25 * popFit;
+
+            ranked.Add(new RankedTrack(track, score, Reason(keywordFit, genreFit, tags.Genre, year, eraFit, theme, request.Crowd, pop), year));
+        }
+
+        return ranked.OrderByDescending(r => r.Score).ToList();
+    }
+
+    /// <summary>
+    /// Builds a playlist close to the target length: good matches first (with some variety from the seed), a limit per
+    /// artist, and never the same artist twice in a row.
+    /// </summary>
+    public static Playlist Build(
+        IEnumerable<TrackFile> library, PlaylistRequest request, IReadOnlyDictionary<string, Popularity>? popularity = null)
+    {
+        var ranked = Rank(library, request, popularity);
+        var random = new Random(request.Seed);
+        var maxPerArtist = Math.Max(2, (int)Math.Ceiling(request.Target.TotalHours * 1.5));
+
+        // Shake the order a little so "Regenerate" gives a different playlist, while good matches still come first.
+        var order = ranked.OrderByDescending(r => r.Score * (0.8 + 0.4 * random.NextDouble())).ToList();
+
+        var chosen = new List<RankedTrack>();
+        var perArtist = new Dictionary<string, int>();
+        var total = TimeSpan.Zero;
+        foreach (var r in order)
+        {
+            if (total >= request.Target) break;
+            if (total + r.Duration > request.Target + Overrun) continue;
+            var artist = ArtistKey(r);
+            if (perArtist.GetValueOrDefault(artist) >= maxPerArtist) continue;
+            perArtist[artist] = perArtist.GetValueOrDefault(artist) + 1;
+            chosen.Add(r);
+            total += r.Duration;
+        }
+
+        return new Playlist(SpreadArtists(chosen), request.Target) { Candidates = ranked.Count };
+    }
+
+    /// <summary>Reorders songs so the same artist never plays twice in a row, keeping the order otherwise.</summary>
+    public static IReadOnlyList<RankedTrack> SpreadArtists(IReadOnlyList<RankedTrack> tracks)
+    {
+        var pool = tracks.ToList();
+        var result = new List<RankedTrack>(pool.Count);
+        while (pool.Count > 0)
+        {
+            var last = result.Count > 0 ? ArtistKey(result[^1]) : null;
+            var next = pool.FindIndex(t => ArtistKey(t) != last);
+            if (next < 0) next = 0; // only that artist is left
+            result.Add(pool[next]);
+            pool.RemoveAt(next);
+        }
+        return result;
+    }
+
+    private static string ArtistKey(RankedTrack t) => MatchScorer.Normalize(t.Artist);
+
+    [GeneratedRegex(@"(?<![\d-])(19[5-9]\d|20\d\d)(?![\d-])")]
+    private static partial Regex YearInName();
+
+    /// <summary>
+    /// When the song was out. Year tags are often a reissue or remaster date, but a song on "1984. Now That's What I Call
+    /// Music! 2 [2019 Reissue]" was a hit in 1984, so the earliest year found in the tag, the album name and the song's
+    /// own folders (up to two levels, never the library folder itself) wins. Ranges like "1983-2024" are ignored.
+    /// </summary>
+    public static int? OriginalYear(TrackFile track, IReadOnlyList<string> libraryRoots, int currentYear)
+    {
+        var years = new List<int>();
+        if (track.Current.Year is { } tagYear and > 0) years.Add((int)tagYear);
+
+        var names = new List<string?> { track.Current.Album };
+        var folder = Path.GetDirectoryName(track.Path);
+        for (var level = 0; level < 2 && !string.IsNullOrEmpty(folder); level++)
+        {
+            if (libraryRoots.Any(r => string.Equals(Path.TrimEndingDirectorySeparator(r), Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase)))
+                break;
+            names.Add(Path.GetFileName(folder));
+            folder = Path.GetDirectoryName(folder);
+        }
+
+        foreach (var name in names.Where(n => !string.IsNullOrEmpty(n)))
+            foreach (Match m in YearInName().Matches(name!))
+                years.Add(int.Parse(m.Value));
+
+        var plausible = years.Where(y => y >= 1950 && y <= currentYear).ToList();
+        return plausible.Count == 0 ? null : plausible.Min();
+    }
+
+    private static double GenreFit(string? genre, IReadOnlyList<string> wanted)
+    {
+        if (wanted.Count == 0) return 0;
+        if (string.IsNullOrWhiteSpace(genre)) return 0.4; // unknown genre: maybe
+        return wanted.Any(w => genre.Contains(w, StringComparison.OrdinalIgnoreCase) || w.Contains(genre, StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
+    }
+
+    /// <summary>Whole-word, case-insensitive match for any of the phrases ("bat" doesn't match "acrobat").</summary>
+    private static Regex? Matcher(IReadOnlyList<string> phrases)
+    {
+        var parts = phrases.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Regex.Escape(p.Trim())).ToList();
+        return parts.Count == 0 ? null : new Regex($@"\b({string.Join("|", parts)})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    private static string Reason(double keywordFit, double genreFit, string? genre, int? year, double eraFit,
+                                 PlaylistTheme theme, Crowd crowd, Popularity? pop)
+    {
+        var parts = new List<string>();
+        if (keywordFit >= 1) parts.Add($"{theme.Name} title");
+        else if (keywordFit > 0) parts.Add($"{theme.Name} album");
+        if (genreFit >= 1) parts.Add(genre!);
+        if (year is not null && !theme.UseCrowdEra) parts.Add(year.Value.ToString());
+        else if (year is not null && !crowd.IsEveryone && eraFit >= 1) parts.Add($"{year} suits {crowd.Name}");
+        if (pop is { Score: >= 0.85 }) parts.Add("very popular");
+        else if (pop is { Score: >= 0.75 }) parts.Add("popular");
+        return parts.Count == 0 ? "Fills the time" : string.Join(" · ", parts);
+    }
+}

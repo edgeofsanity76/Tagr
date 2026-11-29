@@ -12,7 +12,7 @@ Built with C# on .NET 10 and WinUI 3.
 | 2 | Matching engine: look up every track, score matches, ask when unsure | Done |
 | 3 | Review current vs proposed tags, write with Overwrite / Fill in, undo log | Done |
 | 4 | Polish: genre fallback, more providers, persisted window state | Planned |
-| 5 | Playlist export: Rekordbox XML and M3U | Planned |
+| 5 | Playlists for events (theme, crowd, play time) with M3U and Rekordbox XML export | Done |
 | 6 | Optional: write a Rekordbox USB stick directly (export.pdb), no Rekordbox needed | Investigating |
 
 ## Using it
@@ -27,6 +27,12 @@ Built with C# on .NET 10 and WinUI 3.
    - Filter by tag: choose a tag (or Any tag), then *contains*, *is*, *is empty* or *is not empty*. **Accept all** and **Clear all** only affect the tracks shown.
 3. Choose **Update** (fill in missing tags only) or **Overwrite** (replace existing tags), then press **Apply**. Nothing is written before that.
 4. **Undo last update** puts the files back as they were. Undo history is kept in `%LocalAppData%\Tagr\undo`.
+5. **Playlists**: pick a theme (Birthday party, Christmas, Wedding, Halloween, 80s or 90s night, Kids' party, Chill, Summer BBQ, New Year's Eve), who it's for and the play time, then press **Create playlist**.
+   - Every theme's words, genres and years can be edited before creating.
+   - Crowds favour songs from when they were about 12-25 (for example 45-60 in 2026 favours 1978-2006). A song's year is the earliest found in its tag, album name or folders, so a remaster on "1984. Now That's What I Call Music! 2" counts as 1984.
+   - With popularity on, Tagr checks how popular the likely songs are on Deezer (and whether they have explicit lyrics). Results are cached in `%LocalAppData%\Tagr\popularity.json`.
+   - Songs only come from your library. The same song on several compilations is used once, and the same artist never plays twice in a row. Drag to reorder, remove songs, or **Shuffle again**.
+   - **Save M3U** (UTF-8 .m3u8 with lengths, for most players and DJ software) or **Save for Rekordbox** (rekordbox XML: Preferences > Advanced > Database > Imported Library).
 
 ## Metadata providers
 

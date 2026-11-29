@@ -31,6 +31,7 @@
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="LibraryItem" Content="Library" Tag="library" Icon="Audio" />
                 <NavigationViewItem Content="Match &amp; update" Tag="review" Icon="Sync" />
+                <NavigationViewItem Content="Playlists" Tag="playlists" Icon="List" ToolTipService.ToolTip="Build playlists for an event" />
             </NavigationView.MenuItems>
             <Frame x:Name="ContentFrame" />
         </NavigationView>

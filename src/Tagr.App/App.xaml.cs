@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Tagr.App.ViewModels;
+using Tagr.Core.Playlists;
 using Tagr.Core.Providers;
 using Tagr.Core.Settings;
 
@@ -16,11 +17,18 @@ public partial class App : Application
 
     public static AppSettings Settings { get; } = Store.Load();
 
-    public static ProviderRegistry Providers { get; } = new(ProviderRegistry.CreateHttpClient());
+    private static readonly HttpClient Http = ProviderRegistry.CreateHttpClient();
+
+    public static ProviderRegistry Providers { get; } = new(Http);
+
+    /// <summary>Song popularity for playlists, cached in %LocalAppData%\Tagr\popularity.json.</summary>
+    public static DeezerPopularity Popularity { get; } = new(Http);
 
     public static LibraryViewModel Library { get; } = new();
 
     public static ReviewViewModel Review { get; } = new();
+
+    public static PlaylistsViewModel Playlists { get; } = new();
 
     public static MainWindow? MainWindow { get; private set; }
 

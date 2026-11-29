@@ -24,7 +24,12 @@ public sealed partial class MainWindow : Window
     {
         var page = args.IsSettingsSelected
             ? typeof(SettingsPage)
-            : (args.SelectedItem as NavigationViewItem)?.Tag as string == "review" ? typeof(ReviewPage) : typeof(LibraryPage);
+            : ((args.SelectedItem as NavigationViewItem)?.Tag as string) switch
+            {
+                "review" => typeof(ReviewPage),
+                "playlists" => typeof(PlaylistsPage),
+                _ => typeof(LibraryPage),
+            };
         if (ContentFrame.CurrentSourcePageType != page)
             ContentFrame.Navigate(page);
     }
