@@ -94,13 +94,17 @@ public class MatchingTests
     }
 
     [Fact]
-    public void Wrong_artist_is_not_picked()
+    public void Same_artist_is_preferred_but_something_is_always_picked()
     {
-        var result = MatchClassifier.Classify(Track, Query, [Candidate("Ryan Adams", "Wonderwall", "Love Is Hell", 2004)]);
+        var other = MatchClassifier.Classify(Track, Query, [Candidate("Ryan Adams", "Wonderwall", "Love Is Hell", 2004)]);
+        Assert.Equal(MatchStatus.Confident, other.Status);
 
-        Assert.Equal(MatchStatus.NoMatch, result.Status);
-        Assert.Null(result.Suggested);
-        Assert.Single(result.Candidates); // still there to choose by hand
+        var both = MatchClassifier.Classify(Track, Query,
+        [
+            Candidate("Ryan Adams", "Wonderwall", "Love Is Hell", 2004),
+            Candidate("Oasis", "Wonderwall", "Stop the Clocks", 2006),
+        ]);
+        Assert.Equal("Oasis", both.Suggested!.Tags.Artist);
     }
 
     [Fact]

@@ -3,10 +3,9 @@ using Tagr.Core.Models;
 namespace Tagr.Core.Matching;
 
 /// <summary>
-/// Ranks candidates and picks one by itself: among the results for this song (same title, and the same artist when
-/// the file has one) it takes the earliest release, preferring the title exactly as written over "Remastered",
-/// "Live" or edit versions. Only when nothing fits is the track left as no match (its results can still be chosen
-/// from the list).
+/// Ranks candidates and always picks one by itself: from the results for this song (same title and artist, else
+/// same title, else anything close enough) it takes the earliest release, preferring the title exactly as written
+/// over "Remastered", "Live" or edit versions. Only when no result is close is the track left as no match.
 /// </summary>
 public static class MatchClassifier
 {
@@ -29,19 +28,17 @@ public static class MatchClassifier
         if (scored.Count == 0)
             return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No results");
 
-        // Results that are this song: the title matches (ignoring "Remastered", "Live" and so on) and so does the
-        // artist, when the file has one.
+        // The best group of results to pick from: the same song by the same artist, else the same title by anyone,
+        // else anything close enough. Tagr always picks; nothing is left for the user to choose.
         var title = MatchScorer.Normalize(query.Title);
-        var song = scored
-            .Where(c => c.Score >= PlausibleScore
-                        && MatchScorer.Normalize(c.Tags.Title) == title
-                        && (string.IsNullOrWhiteSpace(query.Artist)
-                            || MatchScorer.Similarity(query.Artist, c.Tags.Artist) >= ArtistSimilarity))
-            .ToList();
+        var plausible = scored.Where(c => c.Score >= PlausibleScore).ToList();
+        var sameTitle = plausible.Where(c => MatchScorer.Normalize(c.Tags.Title) == title).ToList();
+        var sameSong = sameTitle.Where(c => string.IsNullOrWhiteSpace(query.Artist)
+                                            || MatchScorer.Similarity(query.Artist, c.Tags.Artist) >= ArtistSimilarity).ToList();
+        var song = sameSong.Count > 0 ? sameSong : sameTitle.Count > 0 ? sameTitle : plausible;
 
         if (song.Count == 0)
-            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1,
-                scored[0].Score < PlausibleScore ? "No close match" : "Different song or artist");
+            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No close match");
 
         // Titled exactly as the song first (if any are), then the earliest release, then the best score.
         bool Exact(ScoredCandidate c) =>
