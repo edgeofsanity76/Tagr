@@ -73,7 +73,7 @@ public abstract class AnalysedRow : ObservableObject
     public string KeyText => _analysis?.Key is { } key ? $"{key} · {_analysis.Camelot}" : _analysis is null ? "" : "—";
 
     public string KeyTooltip => _analysis?.Key is null
-        ? "Not analysed yet"
+        ? "Not analyzed yet"
         : "Estimated from the music. Neighbouring keys on the Camelot wheel (one number either side, or the same number A/B) mix well.";
 
     /// <summary>The song's waveform overview, drawn like rekordbox's (blue, whiter where there's more treble).</summary>

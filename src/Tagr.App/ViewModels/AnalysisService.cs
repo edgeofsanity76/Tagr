@@ -56,7 +56,7 @@ public sealed class AnalysisService : ObservableObject
 
     public double Progress => _total == 0 ? 0 : 100.0 * _done / _total;
 
-    public string StatusText => IsRunning ? $"Analysing {_done:N0} of {_total:N0}" : CanResume ? "Analysis stopped" : "";
+    public string StatusText => IsRunning ? $"Analyzing {_done:N0} of {_total:N0}" : CanResume ? "Analysis stopped" : "";
 
     /// <summary>Stopped part-way: some songs still to do.</summary>
     public bool CanResume => !IsRunning && _jobs.CanResume(_results.ContainsKey);

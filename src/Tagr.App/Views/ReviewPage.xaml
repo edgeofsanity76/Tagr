@@ -41,38 +41,24 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="2">
-                <TextBlock Text="Analyse &amp; Tag" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="Analyze &amp; Tag" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="Scan fixes tags from an online music database. Analyze finds tempo, key and waveforms." Opacity="0.7" TextWrapping="Wrap" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Click="Cancel_Click" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">Cancel</Button>
-                <Button Click="Undo_Click" IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}">
+                <Button Click="Cancel_Click" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                        ToolTipService.ToolTip="Stop scanning or writing">Cancel</Button>
+                <Button Click="Undo_Click" IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}"
+                        ToolTipService.ToolTip="Put back the tags as they were before the last update">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE7A7;" FontSize="14" />
                         <TextBlock Text="Undo" />
                     </StackPanel>
                 </Button>
-                <Button Click="Apply_Click" IsEnabled="{x:Bind ViewModel.CanApply, Mode=OneWay}">
+                <Button Click="Apply_Click" IsEnabled="{x:Bind ViewModel.CanApply, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}"
+                        ToolTipService.ToolTip="Write the ticked changes to the files">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE74E;" FontSize="14" />
                         <TextBlock Text="{x:Bind ViewModel.ApplyText, Mode=OneWay}" />
-                    </StackPanel>
-                </Button>
-                <Button Click="EditTags_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE70F;" FontSize="14" />
-                        <TextBlock Text="Edit tags" />
-                    </StackPanel>
-                </Button>
-                <Button Click="Analyse_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE9D9;" FontSize="14" />
-                        <TextBlock Text="Analyse" />
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource AccentButtonStyle}" Click="Match_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE721;" FontSize="14" />
-                        <TextBlock Text="Look up" />
                     </StackPanel>
                 </Button>
             </StackPanel>
@@ -96,12 +82,30 @@
                 <ComboBox Header="Tracks from" MinWidth="180" MaxWidth="300"
                           ItemsSource="{x:Bind ViewModel.LibraryOptions, Mode=OneWay}"
                           SelectedIndex="{x:Bind ViewModel.SelectedLibraryIndex, Mode=TwoWay}"
-                          IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
-                <ToggleSwitch Grid.Column="1" Header="Look up"
-                              OnContent="Incomplete only" OffContent="All"
-                              IsOn="{x:Bind ViewModel.OnlyIncomplete, Mode=TwoWay}" />
-                <ToggleSwitch Grid.Column="2" Header="Auto-update"
-                              IsOn="{x:Bind ViewModel.AutoUpdate, Mode=TwoWay}" />
+                          IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                          ToolTipService.ToolTip="The whole library, one folder or a playlist" />
+                <CheckBox Content="Only tracks with missing tags" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                          IsChecked="{x:Bind ViewModel.OnlyIncomplete, Mode=TwoWay}"
+                          ToolTipService.ToolTip="Scan only tracks that are missing a title, artist, album, year or genre" />
+                <ToggleSwitch Header="Auto-update"
+                              IsOn="{x:Bind ViewModel.AutoUpdate, Mode=TwoWay}"
+                              ToolTipService.ToolTip="Write matches (and BPM) to the files straight away, without Apply" />
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom" Margin="0,0,0,4">
+                    <Button Style="{StaticResource AccentButtonStyle}" Click="Match_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            ToolTipService.ToolTip="Look up each track online and suggest the right tags">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE721;" FontSize="14" />
+                            <TextBlock Text="Scan" />
+                        </StackPanel>
+                    </Button>
+                    <Button Click="Analyse_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            ToolTipService.ToolTip="Work out tempo (BPM), key and waveform for each track">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE9D9;" FontSize="14" />
+                            <TextBlock Text="Analyze" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </ctl:WrapPanel>
         </Border>
 
@@ -155,7 +159,7 @@
                 <x:String>Group by genre</x:String>
                 <x:String>Group by folder</x:String>
             </ComboBox>
-            <Button Grid.Column="8" VerticalAlignment="Center" Click="ClearAll_Click">Clear all</Button>
+            <Button Grid.Column="8" VerticalAlignment="Center" Click="ClearAll_Click" ToolTipService.ToolTip="Untick every track so Apply writes nothing">Untick all</Button>
         </ctl:WrapPanel>
         </StackPanel>
 
@@ -289,7 +293,7 @@
                     <FontIcon Glyph="&#xE721;" FontSize="48" Opacity="0.4" />
                     <TextBlock Text="No results" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
                     <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.7"
-                               Text="Press Look up." />
+                               Text="Press Scan or Analyze." />
                 </StackPanel>
             </Grid>
         </Border>

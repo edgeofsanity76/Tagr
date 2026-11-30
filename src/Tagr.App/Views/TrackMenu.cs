@@ -90,7 +90,7 @@ internal static class TrackMenu
             await App.Review.MatchAsync(tracks);
         }));
         menu.Items.Add(Item("Edit tags…", "", async () => await EditAsync(root, tracks)));
-        menu.Items.Add(Item("Analyse", "", () => App.AnalysisService.Reanalyse(tracks.Select(t => t.Path).ToList())));
+        menu.Items.Add(Item("Analyze", "", () => App.AnalysisService.Reanalyse(tracks.Select(t => t.Path).ToList())));
         menu.Items.Add(Item("Write BPM", "", async () => await App.Review.WriteBpmAsync(tracks)));
         menu.Items.Add(Item("Show in Explorer", "", () =>
             System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{tracks[0].Path}\"")));

@@ -32,7 +32,6 @@ public sealed partial class ReviewPage : Page
 
     public AnalysisService Analysis => App.AnalysisService;
 
-    private async void EditTags_Click(object sender, RoutedEventArgs e) => await TrackMenu.EditSelectionAsync(Results, r => (r as MatchRow)?.Track);
     private async void Analyse_Click(object sender, RoutedEventArgs e) => await ViewModel.AnalyseAsync();
 
     public ReviewViewModel ViewModel => App.Review;

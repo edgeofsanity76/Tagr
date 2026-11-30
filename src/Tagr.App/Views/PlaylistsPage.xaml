@@ -19,6 +19,7 @@
 
         <StackPanel Grid.ColumnSpan="2" Spacing="2">
             <TextBlock Text="Smart playlist" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock Text="Build a playlist from your library for an event, crowd and length." Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" Opacity="0.7" TextWrapping="Wrap" />
         </StackPanel>
 
@@ -43,7 +44,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBox Header="Genres" TextWrapping="Wrap" PlaceholderText="Any"
                                      Text="{x:Bind ViewModel.Genres, Mode=TwoWay}" />
-                            <DropDownButton Grid.Column="1" VerticalAlignment="Bottom" AutomationProperties.Name="Add genre" Padding="8,6">
+                            <DropDownButton Grid.Column="1" VerticalAlignment="Bottom" AutomationProperties.Name="Add genre" ToolTipService.ToolTip="Add a genre from your library" Padding="8,6">
                                 <FontIcon Glyph="&#xE710;" FontSize="12" />
                                 <DropDownButton.Flyout>
                                     <MenuFlyout x:Name="GenreMenu" Placement="Bottom" Opening="GenreMenu_Opening" />
@@ -110,7 +111,7 @@
                                    SpinButtonPlacementMode="Inline"
                                    Value="{x:Bind ViewModel.Hours, Mode=TwoWay}" />
 
-                        <CheckBox Content="No explicit lyrics" IsChecked="{x:Bind ViewModel.AvoidExplicit, Mode=TwoWay}" />
+                        <CheckBox Content="No explicit lyrics" IsChecked="{x:Bind ViewModel.AvoidExplicit, Mode=TwoWay}" ToolTipService.ToolTip="Leave out songs marked explicit" />
                     </StackPanel>
                 </ScrollViewer>
 
@@ -121,13 +122,13 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="Create_Click"
-                                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
+                                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" ToolTipService.ToolTip="Pick songs from the library for these settings">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE8FD;" FontSize="14" />
                                 <TextBlock Text="Create" />
                             </StackPanel>
                         </Button>
-                        <Button Grid.Column="1" Click="Cancel_Click" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">Stop</Button>
+                        <Button Grid.Column="1" Click="Cancel_Click" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" ToolTipService.ToolTip="Stop">Stop</Button>
                     </Grid>
                     <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
                 </StackPanel>
@@ -153,13 +154,13 @@
                                Opacity="0.8" VerticalAlignment="Center" TextWrapping="NoWrap" />
                 </Grid>
                 <ctl:WrapPanel>
-                    <Button Click="PlayAll_Click" Style="{StaticResource AccentButtonStyle}" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}">
+                    <Button Click="PlayAll_Click" Style="{StaticResource AccentButtonStyle}" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Play the playlist from the start">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE768;" FontSize="14" />
                             <TextBlock Text="Play" />
                         </StackPanel>
                     </Button>
-                    <DropDownButton>
+                    <DropDownButton ToolTipService.ToolTip="Open a saved playlist or M3U file, or add one to this playlist">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE8F1;" FontSize="14" />
                             <TextBlock Text="Open" />
@@ -168,13 +169,13 @@
                             <MenuFlyout x:Name="MyPlaylistsMenu" Placement="Bottom" Opening="MyPlaylistsMenu_Opening" />
                         </DropDownButton.Flyout>
                     </DropDownButton>
-                    <Button Click="Reshuffle_Click" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}">
+                    <Button Click="Reshuffle_Click" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Pick a different mix with the same settings">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE8B1;" FontSize="14" />
                             <TextBlock Text="Shuffle" />
                         </StackPanel>
                     </Button>
-                    <DropDownButton IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}">
+                    <DropDownButton IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Save to Playlists, copy to a folder, export to a Rekordbox USB drive, or save as M3U or XML">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE74E;" FontSize="14" />
                             <TextBlock Text="Save" />
@@ -191,7 +192,7 @@
                             </MenuFlyout>
                         </DropDownButton.Flyout>
                     </DropDownButton>
-                    <Button Click="Clear_Click" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}">
+                    <Button Click="Clear_Click" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Remove every song from the playlist">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE74D;" FontSize="14" />
                             <TextBlock Text="Clear" />

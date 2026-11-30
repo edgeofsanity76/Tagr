@@ -19,6 +19,7 @@
 
         <StackPanel Grid.ColumnSpan="2" Spacing="2">
             <TextBlock Text="Playlists" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock Text="Make your own playlists, then play or export them." Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" Opacity="0.7" TextWrapping="Wrap" />
         </StackPanel>
 
@@ -30,14 +31,14 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="4" Padding="4,0,0,0">
-                    <Button Click="New_Click" Style="{StaticResource AccentButtonStyle}">
+                    <Button Click="New_Click" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Start a new, empty playlist">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE710;" FontSize="14" />
                             <TextBlock Text="New" />
                         </StackPanel>
                     </Button>
-                    <Button Click="Rename_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}">Rename</Button>
-                    <Button Click="Delete_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}">Delete</Button>
+                    <Button Click="Rename_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Rename the selected playlist">Rename</Button>
+                    <Button Click="Delete_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Delete the selected playlist (the songs are kept)">Delete</Button>
                 </StackPanel>
                 <ListView Grid.Row="1" x:Name="SavedList" SelectionMode="Single"
                           ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
@@ -66,19 +67,19 @@
                                Opacity="0.8" VerticalAlignment="Center" TextWrapping="NoWrap" />
                 </Grid>
                 <ctl:WrapPanel>
-                    <Button Click="PlayAll_Click" Style="{StaticResource AccentButtonStyle}" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}">
+                    <Button Click="PlayAll_Click" Style="{StaticResource AccentButtonStyle}" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Play the playlist from the start">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE768;" FontSize="14" />
                             <TextBlock Text="Play" />
                         </StackPanel>
                     </Button>
-                    <Button Click="AddSongs_Click">
+                    <Button Click="AddSongs_Click" ToolTipService.ToolTip="Search the library and add songs">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE710;" FontSize="14" />
                             <TextBlock Text="Add songs" />
                         </StackPanel>
                     </Button>
-                    <DropDownButton>
+                    <DropDownButton ToolTipService.ToolTip="Open a saved playlist or M3U file, or add one to this playlist">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE8F1;" FontSize="14" />
                             <TextBlock Text="Open" />
@@ -87,7 +88,7 @@
                             <MenuFlyout x:Name="OpenMenu" Placement="Bottom" Opening="OpenMenu_Opening" />
                         </DropDownButton.Flyout>
                     </DropDownButton>
-                    <DropDownButton IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}">
+                    <DropDownButton IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Copy to a folder, export to a Rekordbox USB drive, or save as M3U or XML">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xEDE1;" FontSize="14" />
                             <TextBlock Text="Export" />
@@ -102,13 +103,13 @@
                             </MenuFlyout>
                         </DropDownButton.Flyout>
                     </DropDownButton>
-                    <Button Click="Clear_Click" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}">
+                    <Button Click="Clear_Click" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Remove every song from the playlist">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE74D;" FontSize="14" />
                             <TextBlock Text="Clear" />
                         </StackPanel>
                     </Button>
-                    <Button Click="Cancel_Click" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">Stop</Button>
+                    <Button Click="Cancel_Click" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" ToolTipService.ToolTip="Stop the export">Stop</Button>
                 </ctl:WrapPanel>
                 <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
             </StackPanel>

@@ -122,7 +122,7 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
     private async Task<AnalysisChoice> AskAboutAnalysisAsync(int missing, int estimated, int failed, IReadOnlyList<string> problems)
     {
         var parts = new List<string>();
-        if (missing > 0) parts.Add($"{missing:N0} not analysed");
+        if (missing > 0) parts.Add($"{missing:N0} not analyzed");
         if (estimated > 0) parts.Add($"{estimated:N0} estimated BPM");
         if (failed > 0) parts.Add($"{failed:N0} failed");
         var names = vm.Rows.Where(r => problems.Contains(r.Path, StringComparer.OrdinalIgnoreCase))
@@ -143,9 +143,9 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
 
         var dialog = new ContentDialog
         {
-            Title = $"{problems.Count:N0} songs aren't fully analysed",
+            Title = $"{problems.Count:N0} songs aren't fully analyzed",
             Content = panel,
-            PrimaryButtonText = "Analyse now",
+            PrimaryButtonText = "Analyze now",
             SecondaryButtonText = "Export anyway",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,

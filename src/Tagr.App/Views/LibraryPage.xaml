@@ -26,10 +26,11 @@
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="2">
                 <TextBlock Text="Library" Style="{StaticResource TitleTextBlockStyle}" />
-                <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="Browse, sort and filter your music. Right-click songs for more." Opacity="0.7" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" Opacity="0.7" TextTrimming="CharacterEllipsis" Visibility="{x:Bind ViewModel.HasStatus, Mode=OneWay}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
-            <DropDownButton>
+            <DropDownButton ToolTipService.ToolTip="Add the selected songs to a playlist, or make a new one">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE710;" FontSize="14" />
                     <TextBlock Text="Add to playlist" />
@@ -38,7 +39,7 @@
                     <MenuFlyout x:Name="AddToPlaylistMenu" Placement="Bottom" Opening="AddToPlaylistMenu_Opening" />
                 </DropDownButton.Flyout>
             </DropDownButton>
-            <Button Click="EditTags_Click">
+            <Button Click="EditTags_Click" ToolTipService.ToolTip="Edit the tags of the selected songs">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE70F;" FontSize="14" />
                     <TextBlock Text="Edit tags" />
@@ -46,15 +47,15 @@
             </Button>
             </StackPanel>
             <Button Grid.Column="1" VerticalAlignment="Center" Click="Cancel_Click"
-                    Visibility="{x:Bind ViewModel.IsScanning, Mode=OneWay}">Cancel</Button>
+                    Visibility="{x:Bind ViewModel.IsScanning, Mode=OneWay}" ToolTipService.ToolTip="Stop the scan">Cancel</Button>
             <Button Grid.Column="2" VerticalAlignment="Center" Click="Rescan_Click"
-                    IsEnabled="{x:Bind ViewModel.HasFolders, Mode=OneWay}">
+                    IsEnabled="{x:Bind ViewModel.HasFolders, Mode=OneWay}" ToolTipService.ToolTip="Read the library folders again to pick up new or changed files">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE72C;" FontSize="14" />
                     <TextBlock Text="Rescan" />
                 </StackPanel>
             </Button>
-            <DropDownButton Grid.Column="3" VerticalAlignment="Center" IsEnabled="{x:Bind ViewModel.HasFolders, Mode=OneWay}">
+            <DropDownButton Grid.Column="3" VerticalAlignment="Center" IsEnabled="{x:Bind ViewModel.HasFolders, Mode=OneWay}" ToolTipService.ToolTip="The folders in your library">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE8B7;" FontSize="14" />
                     <TextBlock Text="Folders" />
@@ -85,7 +86,7 @@
                     </Flyout>
                 </DropDownButton.Flyout>
             </DropDownButton>
-            <Button Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource AccentButtonStyle}" Click="AddFolder_Click">
+            <Button Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource AccentButtonStyle}" Click="AddFolder_Click" ToolTipService.ToolTip="Add a folder of music to the library">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE8F4;" FontSize="14" />
                     <TextBlock Text="Add folder" />
@@ -125,7 +126,7 @@
             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                 <AutoSuggestBox x:Name="SearchBox" Width="260" PlaceholderText="Search"
                                 QueryIcon="Find" TextChanged="Filter_TextChanged" />
-                <DropDownButton>
+                <DropDownButton ToolTipService.ToolTip="Show only songs that match these rules">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE71C;" FontSize="14" />
                         <TextBlock Text="{x:Bind ViewModel.Filter.Header, Mode=OneWay}" />
@@ -184,11 +185,11 @@
                                 </Grid>
                                 <CalendarDatePicker Header="Added since" PlaceholderText="Any date" HorizontalAlignment="Stretch" Date="{x:Bind ViewModel.Filter.AddedAfter, Mode=TwoWay}" />
                                 <StackPanel Orientation="Horizontal" Spacing="16">
-                                    <CheckBox Content="Missing tags" IsChecked="{x:Bind ViewModel.Filter.Incomplete, Mode=TwoWay}" MinWidth="0" />
-                                    <CheckBox Content="Estimated BPM" IsChecked="{x:Bind ViewModel.Filter.Estimated, Mode=TwoWay}" MinWidth="0" />
-                                    <CheckBox Content="Not analysed" IsChecked="{x:Bind ViewModel.Filter.NotAnalysed, Mode=TwoWay}" MinWidth="0" />
+                                    <CheckBox Content="Missing tags" IsChecked="{x:Bind ViewModel.Filter.Incomplete, Mode=TwoWay}" MinWidth="0" ToolTipService.ToolTip="Songs missing title, artist, album, year or genre" />
+                                    <CheckBox Content="Estimated BPM" IsChecked="{x:Bind ViewModel.Filter.Estimated, Mode=TwoWay}" MinWidth="0" ToolTipService.ToolTip="Songs whose tempo is an estimate" />
+                                    <CheckBox Content="Not analyzed" IsChecked="{x:Bind ViewModel.Filter.NotAnalysed, Mode=TwoWay}" MinWidth="0" ToolTipService.ToolTip="Songs without tempo, key and waveform yet" />
                                 </StackPanel>
-                                <Button HorizontalAlignment="Right" Click="ClearFilters_Click">Clear all</Button>
+                                <Button HorizontalAlignment="Right" Click="ClearFilters_Click" ToolTipService.ToolTip="Remove all filters">Clear all</Button>
                             </StackPanel>
                         </Flyout>
                     </DropDownButton.Flyout>
@@ -200,7 +201,7 @@
                 </ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="vm:FilterChip">
-                        <Button Click="Chip_Click" Tag="{x:Bind}" Padding="10,4" CornerRadius="12">
+                        <Button Click="Chip_Click" Tag="{x:Bind}" Padding="10,4" CornerRadius="12" ToolTipService.ToolTip="Remove this filter">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{x:Bind Label}" Style="{StaticResource CaptionTextBlockStyle}" />
                                 <FontIcon Glyph="&#xE711;" FontSize="9" />
@@ -209,7 +210,7 @@
                     </DataTemplate>
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
-            <Button Click="ClearFilters_Click" VerticalAlignment="Center" Visibility="{x:Bind ViewModel.Filter.HasChips, Mode=OneWay}">Clear all</Button>
+            <Button Click="ClearFilters_Click" VerticalAlignment="Center" Visibility="{x:Bind ViewModel.Filter.HasChips, Mode=OneWay}" ToolTipService.ToolTip="Remove all filters">Clear all</Button>
         </ctl:WrapPanel>
 
         <!-- Albums -->
@@ -318,7 +319,7 @@
                                     </Button>
                                     <StackPanel Grid.Column="1">
                                         <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind FileName}" Style="{StaticResource CaptionTextBlockStyle}"
+                                        <TextBlock Text="{x:Bind FileName}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap"
                                                    Opacity="0.6" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Grid>

@@ -32,7 +32,7 @@
             SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="LibraryItem" Content="Library" Tag="library" Icon="Audio" />
-                <NavigationViewItem Content="Analyse &amp; Tag" Tag="review" Icon="Sync" />
+                <NavigationViewItem Content="Analyze &amp; Tag" Tag="review" Icon="Sync" />
                 <NavigationViewItem Content="Playlists" Tag="manual" Icon="List" />
                 <NavigationViewItem Content="Smart playlist" Tag="playlists" Icon="Shuffle" />
             </NavigationView.MenuItems>
@@ -53,15 +53,15 @@
                     <TextBlock Text="{x:Bind Analysis.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
                     <TextBlock Text="{x:Bind Analysis.CurrentSong, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" VerticalAlignment="Center"
                                MaxWidth="320" TextTrimming="CharacterEllipsis" />
-                    <HyperlinkButton Content="Stop" Padding="4,0" Click="StopAnalysis_Click" Visibility="{x:Bind Analysis.IsRunning, Mode=OneWay}" />
-                    <HyperlinkButton Content="Resume" Padding="4,0" Click="ResumeAnalysis_Click" Visibility="{x:Bind Analysis.CanResume, Mode=OneWay}" />
+                    <HyperlinkButton Content="Stop" Padding="4,0" Click="StopAnalysis_Click" Visibility="{x:Bind Analysis.IsRunning, Mode=OneWay}" ToolTipService.ToolTip="Stop analyzing (Resume carries on later)" />
+                    <HyperlinkButton Content="Resume" Padding="4,0" Click="ResumeAnalysis_Click" Visibility="{x:Bind Analysis.CanResume, Mode=OneWay}" ToolTipService.ToolTip="Carry on the stopped analysis" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Right">
                     <ProgressBar Width="140" VerticalAlignment="Center" Value="{x:Bind Review.ProgressValue, Mode=OneWay}" Visibility="{x:Bind Review.IsBusy, Mode=OneWay}" />
                     <TextBlock Text="{x:Bind Review.ProgressText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Visibility="{x:Bind Review.IsLookingUp, Mode=OneWay}" />
                     <TextBlock Text="{x:Bind Review.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" VerticalAlignment="Center"
                                MaxWidth="480" TextTrimming="CharacterEllipsis" />
-                    <HyperlinkButton Content="Stop" Padding="4,0" Click="StopLookup_Click" Visibility="{x:Bind Review.IsBusy, Mode=OneWay}" />
+                    <HyperlinkButton Content="Stop" Padding="4,0" Click="StopLookup_Click" Visibility="{x:Bind Review.IsBusy, Mode=OneWay}" ToolTipService.ToolTip="Stop scanning or writing tags" />
                 </StackPanel>
             </Grid>
         </Border>

@@ -16,7 +16,7 @@ internal static class AnalysePrompt
         var remember = new CheckBox { Content = "Remember my choice" };
         var dialog = new ContentDialog
         {
-            Title = "Also analyse tracks?",
+            Title = "Also analyze tracks?",
             Content = new StackPanel
             {
                 Spacing = 12,

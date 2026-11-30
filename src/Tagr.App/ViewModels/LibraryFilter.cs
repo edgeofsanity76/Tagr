@@ -75,7 +75,7 @@ public sealed class LibraryFilter : ObservableObject
             if (_addedAfter is { } d) chips.Add(new($"Added since {d:yyyy-MM-dd}", () => { _addedAfter = null; Raise(nameof(AddedAfter)); }));
             if (_incomplete) chips.Add(new("Missing tags", () => { _incomplete = false; Raise(nameof(Incomplete)); }));
             if (_estimated) chips.Add(new("Estimated BPM", () => { _estimated = false; Raise(nameof(Estimated)); }));
-            if (_notAnalysed) chips.Add(new("Not analysed", () => { _notAnalysed = false; Raise(nameof(NotAnalysed)); }));
+            if (_notAnalysed) chips.Add(new("Not analyzed", () => { _notAnalysed = false; Raise(nameof(NotAnalysed)); }));
             return chips;
         }
     }

@@ -7,7 +7,10 @@
 
     <ScrollViewer>
         <StackPanel Padding="32,8,32,24" Spacing="12" MaxWidth="820" HorizontalAlignment="Left">
-            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
+            <StackPanel Spacing="2" Margin="0,0,0,8">
+                <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="Where tags come from, how analysis runs, and what players show." Opacity="0.7" TextWrapping="Wrap" />
+            </StackPanel>
 
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="8">
@@ -19,18 +22,18 @@
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="8">
                     <TextBlock Text="Analysis" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <RadioButtons x:Name="AnalysisButtons" SelectionChanged="Analysis_SelectionChanged">
+                    <RadioButtons x:Name="AnalysisButtons" Header="Speed" SelectionChanged="Analysis_SelectionChanged" ToolTipService.ToolTip="How much of the computer analysis may use">
                         <x:String>Low (least CPU)</x:String>
                         <x:String>Normal</x:String>
                         <x:String>High (fastest)</x:String>
                     </RadioButtons>
-                    <ComboBox x:Name="ScanBox" Header="When scanning" SelectionChanged="Scan_SelectionChanged" MinWidth="200">
+                    <ComboBox x:Name="ScanBox" Header="When scanning" ToolTipService.ToolTip="Whether Scan, Rescan and Add folder also analyze the tracks" SelectionChanged="Scan_SelectionChanged" MinWidth="200">
                         <x:String>Ask</x:String>
-                        <x:String>Always analyse</x:String>
-                        <x:String>Never analyse</x:String>
+                        <x:String>Always analyze</x:String>
+                        <x:String>Never analyze</x:String>
                     </ComboBox>
                     <CheckBox x:Name="DetailedBox" Content="Detailed analysis" Checked="Detailed_Changed" Unchecked="Detailed_Changed"
-                              ToolTipService.ToolTip="Slower, more accurate" />
+                              ToolTipService.ToolTip="Slower, more accurate tempo (BPM) detection" />
                 </StackPanel>
             </Border>
 
@@ -41,7 +44,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="Files at once" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                    <NumberBox x:Name="ParallelismBox" Grid.Column="1" VerticalAlignment="Center" Width="120"
+                    <NumberBox x:Name="ParallelismBox" ToolTipService.ToolTip="How many files are read, looked up or written at the same time" Grid.Column="1" VerticalAlignment="Center" Width="120"
                                Minimum="1" Maximum="32" SpinButtonPlacementMode="Inline"
                                ValueChanged="Parallelism_ValueChanged" />
                 </Grid>
@@ -50,7 +53,7 @@
                 <StackPanel Spacing="8">
                     <Grid>
                         <TextBlock Text="Player (Rekordbox USB)" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                        <HyperlinkButton Content="Reset" HorizontalAlignment="Right" Click="ResetPlayer_Click" />
+                        <HyperlinkButton Content="Reset" HorizontalAlignment="Right" Click="ResetPlayer_Click" ToolTipService.ToolTip="Go back to the categories and sort options Rekordbox uses" />
                     </Grid>
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>

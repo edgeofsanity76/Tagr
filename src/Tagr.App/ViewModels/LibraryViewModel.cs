@@ -131,7 +131,9 @@ public sealed class LibraryViewModel : ObservableObject
 
     public bool IsProgressIndeterminate { get => _isProgressIndeterminate; private set => SetProperty(ref _isProgressIndeterminate, value); }
 
-    public string StatusText { get => _statusText; private set => SetProperty(ref _statusText, value); }
+    public string StatusText { get => _statusText; private set { if (SetProperty(ref _statusText, value)) OnPropertyChanged(nameof(HasStatus)); } }
+
+    public bool HasStatus => _statusText.Length > 0;
 
     public string TotalText => _all.Count.ToString("N0");
 
