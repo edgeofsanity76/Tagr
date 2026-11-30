@@ -7,8 +7,28 @@ namespace Tagr.App.ViewModels;
 /// Hand-made playlists: pick one from the list (or make a new one), add songs from the library, drag to reorder.
 /// Changes are saved straight away.
 /// </summary>
+/// <summary>A saved playlist as shown in the list (an app-side type, so the XAML compiler can bind to it).</summary>
+public sealed class SavedPlaylistItem(SavedPlaylist playlist)
+{
+    public SavedPlaylist Playlist { get; } = playlist;
+    public string Label => $"{Playlist.Name} ({Playlist.Songs:N0})";
+    public override string ToString() => Label;
+}
+
 public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
 {
+    private List<SavedPlaylistItem>? _items;
+
+    /// <summary>The saved playlists for the list on the left.</summary>
+    public IReadOnlyList<SavedPlaylistItem> Items => _items ??= SavedPlaylists.Select(p => new SavedPlaylistItem(p)).ToList();
+
+    /// <summary>The list's selection.</summary>
+    public SavedPlaylistItem? SelectedItem
+    {
+        get => _selected is null ? null : Items.FirstOrDefault(i => i.Playlist.Name == _selected.Name);
+        set { if (value is not null) Selected = value.Playlist; }
+    }
+
     private SavedPlaylist? _selected;
     private string? _savedAs;
 
@@ -21,6 +41,7 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
             if (Equals(_selected, value) || value is null) return;
             _selected = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedItem));
             _ = OpenAsync(value.Path, value.Name, addToCurrent: false);
         }
     }
@@ -37,7 +58,7 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
         Rows.Clear();
         PlaylistName = name;
         Loading = false;
-        Store.Save(name, []);
+        Store.Save(name, Array.Empty<RankedTrack>());
         _savedAs = name;
         Refresh(selectName: name);
     }
@@ -107,12 +128,15 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
     /// <summary>Re-reads the saved playlists (e.g. after the Smart playlist page saved one).</summary>
     public void Refresh(string? selectName = null)
     {
+        _items = null;
         OnPropertyChanged(nameof(SavedPlaylists));
+        OnPropertyChanged(nameof(Items));
         OnPropertyChanged(nameof(HasSelection));
         if (selectName is not null)
         {
             _selected = SavedPlaylists.FirstOrDefault(p => p.Name == PlaylistStore.SafeName(selectName));
             OnPropertyChanged(nameof(Selected));
+            OnPropertyChanged(nameof(SelectedItem));
         }
     }
 

@@ -30,6 +30,40 @@ public sealed partial class PlaylistsPage : Page
     private async void SaveM3u_Click(object sender, RoutedEventArgs e) => await _commands.SaveM3uAsync();
     private async void SaveRekordbox_Click(object sender, RoutedEventArgs e) => await _commands.SaveRekordboxXmlAsync();
 
+    private void GenreMenu_Opening(object sender, object e)
+    {
+        GenreMenu.Items.Clear();
+        foreach (var g in ViewModel.LibraryGenres)
+        {
+            var item = new MenuFlyoutItem { Text = g };
+            item.Click += (_, _) => ViewModel.AddGenre(g);
+            GenreMenu.Items.Add(item);
+        }
+        if (GenreMenu.Items.Count == 0) GenreMenu.Items.Add(new MenuFlyoutItem { Text = "No genres", IsEnabled = false });
+    }
+
+    // 12 rows (1–12) of minor (A) and major (B) keys, like the Camelot wheel.
+    private void KeyFlyout_Opening(object sender, object e)
+    {
+        if (KeyGrid.Children.Count == 0)
+        {
+            KeyGrid.ColumnDefinitions.Add(new ColumnDefinition());
+            KeyGrid.ColumnDefinitions.Add(new ColumnDefinition());
+            for (var n = 0; n < 12; n++) KeyGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            foreach (var code in ViewModel.KeyCodes)
+            {
+                var box = new CheckBox { Content = code, Tag = code, MinWidth = 70 };
+                box.Checked += (_, _) => ViewModel.SetKey(code, true);
+                box.Unchecked += (_, _) => ViewModel.SetKey(code, false);
+                Grid.SetRow(box, int.Parse(code[..^1]) - 1);
+                Grid.SetColumn(box, code[^1] == 'A' ? 0 : 1);
+                KeyGrid.Children.Add(box);
+            }
+        }
+        foreach (var box in KeyGrid.Children.OfType<CheckBox>())
+            box.IsChecked = ViewModel.IsKeySelected((string)box.Tag);
+    }
+
     private void PlayRow_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is PlaylistRow row) _commands.PlayFrom(ViewModel.Rows.IndexOf(row));

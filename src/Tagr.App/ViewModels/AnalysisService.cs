@@ -8,9 +8,8 @@ namespace Tagr.App.ViewModels;
 public sealed record AnalysisSummary(double? Bpm, string? Key, string? Camelot, byte[] Preview);
 
 /// <summary>
-/// Analyses every library song in the background (tempo, key, waveforms, beatgrid) with several worker threads at
-/// below-normal priority, so the app stays responsive. Results are cached on disk (see <see cref="AnalysisCache"/>),
-/// so after the first run start-up only reads the cache, and the USB export reuses them.
+/// Analyses songs in the background when the user asks (tempo, key, waveforms, beatgrid) with worker threads at the
+/// chosen priority. Results are cached on disk (see <see cref="AnalysisCache"/>); the library only reads that cache.
 /// </summary>
 public sealed class AnalysisService : ObservableObject
 {
@@ -43,6 +42,22 @@ public sealed class AnalysisService : ObservableObject
     public bool CanResume => !IsRunning && _requested.Any(p => !_results.ContainsKey(p));
 
     private IReadOnlyList<string> _requested = [];
+
+    /// <summary>Shows what has already been analysed (reads the cache only, never analyses).</summary>
+    public void LoadCached(IReadOnlyList<string> paths)
+    {
+        var todo = paths.Where(p => !_results.ContainsKey(p)).ToList();
+        if (todo.Count == 0) return;
+        _flush.Start();
+        var thread = new Thread(() =>
+        {
+            foreach (var path in todo)
+                if (App.Analysis.TryGet(path) is { } a) _arrived.Enqueue((path, Summarise(a)));
+            _ui.TryEnqueue(() => { Flush(); if (!IsRunning) _flush.Stop(); });
+        })
+        { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Tagr analysis cache" };
+        thread.Start();
+    }
 
     /// <summary>Stops analysis; <see cref="Resume"/> carries on later (finished songs are kept).</summary>
     public void Stop() { Cancel(); RaiseState(); }

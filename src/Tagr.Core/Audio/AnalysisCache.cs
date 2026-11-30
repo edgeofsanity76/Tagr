@@ -31,6 +31,19 @@ public sealed class AnalysisCache(string? folder = null)
         return analysis;
     }
 
+    /// <summary>The saved analysis of a song, or null if it hasn't been analysed (never analyses).</summary>
+    public TrackAnalysis? TryGet(string audioPath)
+    {
+        try
+        {
+            return TryRead(Path.Combine(Folder, Key(new FileInfo(audioPath)) + ".bin"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Deletes the saved analysis of a song, so it is analysed again next time.</summary>
     public void Forget(string audioPath)
     {

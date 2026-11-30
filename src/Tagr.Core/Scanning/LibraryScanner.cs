@@ -80,7 +80,9 @@ public sealed class LibraryScanner
                 TrackNumber = tag.Track == 0 ? null : tag.Track,
             };
             var length = file.Properties?.Duration ?? TimeSpan.Zero;
-            return new TrackFile(path, tags, parsed, Duration: length > TimeSpan.Zero ? length : null);
+            var extra = new TrackExtra(tag.Disc == 0 ? null : tag.Disc, Clean(tag.FirstComposer), Clean(tag.Comment),
+                file.Properties?.AudioBitrate ?? 0, File.GetCreationTime(path));
+            return new TrackFile(path, tags, parsed, Duration: length > TimeSpan.Zero ? length : null, Extra: extra);
         }
         catch (Exception ex) when (ex is TagLib.CorruptFileException or TagLib.UnsupportedFormatException or IOException or UnauthorizedAccessException)
         {

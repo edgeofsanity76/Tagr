@@ -16,6 +16,12 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     private bool _useOnlinePopularity = true;
     private bool _avoidExplicit;
     private int _seed = Environment.TickCount;
+    private double _minBpm = double.NaN;
+    private double _maxBpm = double.NaN;
+    private bool _harmonicMix;
+    private string _artists = "";
+    private string _excludeArtists = "";
+    private readonly HashSet<string> _keys = new(StringComparer.OrdinalIgnoreCase);
 
     public PlaylistsViewModel() => ThemeIndex = 0;
 
@@ -74,6 +80,63 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     public bool UseOnlinePopularity { get => _useOnlinePopularity; set => SetProperty(ref _useOnlinePopularity, value); }
     public bool AvoidExplicit { get => _avoidExplicit; set => SetProperty(ref _avoidExplicit, value); }
 
+    // Filters: applied to the library before the theme picks songs.
+    public double MinBpm { get => _minBpm; set { if (SetProperty(ref _minBpm, value)) FiltersChanged(); } }
+    public double MaxBpm { get => _maxBpm; set { if (SetProperty(ref _maxBpm, value)) FiltersChanged(); } }
+    public bool HarmonicMix { get => _harmonicMix; set => SetProperty(ref _harmonicMix, value); }
+    public string Artists { get => _artists; set { if (SetProperty(ref _artists, value ?? "")) FiltersChanged(); } }
+    public string ExcludeArtists { get => _excludeArtists; set { if (SetProperty(ref _excludeArtists, value ?? "")) FiltersChanged(); } }
+
+    public IReadOnlyList<string> KeyCodes => HarmonicOrder.AllCodes;
+    public bool IsKeySelected(string code) => _keys.Contains(code);
+    public void SetKey(string code, bool on) { if (on ? _keys.Add(code) : _keys.Remove(code)) FiltersChanged(); }
+    public string KeysText => _keys.Count == 0 ? "Any key" : string.Join(", ", HarmonicOrder.AllCodes.Where(_keys.Contains));
+
+    /// <summary>Genres in the library, most common first.</summary>
+    public IReadOnlyList<string> LibraryGenres => App.Library.AllTracks
+        .SelectMany(t => (t.Current.Genre ?? "").Split([';', ',', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .GroupBy(g => g, StringComparer.OrdinalIgnoreCase)
+        .OrderByDescending(g => g.Count()).Select(g => g.Key).Take(60).ToList();
+
+    public void AddGenre(string genre)
+    {
+        var list = Split(Genres).ToList();
+        if (list.Contains(genre, StringComparer.OrdinalIgnoreCase)) return;
+        list.Add(genre);
+        Genres = string.Join(", ", list);
+    }
+
+    public int FilterCount =>
+        (double.IsNaN(MinBpm) && double.IsNaN(MaxBpm) ? 0 : 1) + (_keys.Count > 0 ? 1 : 0) +
+        (string.IsNullOrWhiteSpace(Artists) ? 0 : 1) + (string.IsNullOrWhiteSpace(ExcludeArtists) ? 0 : 1);
+
+    public string FiltersHeader => FilterCount == 0 ? "Filters" : $"Filters ({FilterCount})";
+
+    private void FiltersChanged()
+    {
+        OnPropertyChanged(nameof(FilterCount));
+        OnPropertyChanged(nameof(FiltersHeader));
+        OnPropertyChanged(nameof(KeysText));
+    }
+
+    private bool PassesFilters(Tagr.Core.Models.TrackFile t, IReadOnlyList<string> include, IReadOnlyList<string> exclude)
+    {
+        var artist = t.Current.Artist ?? t.ParsedName.Artist ?? "";
+        if (include.Count > 0 && !include.Any(a => artist.Contains(a, StringComparison.CurrentCultureIgnoreCase))) return false;
+        if (exclude.Any(a => artist.Contains(a, StringComparison.CurrentCultureIgnoreCase))) return false;
+        if (double.IsNaN(MinBpm) && double.IsNaN(MaxBpm) && _keys.Count == 0) return true;
+
+        // Tempo and key come from the analysis; songs not analysed yet can't pass these filters.
+        var a2 = App.AnalysisService.Get(t.Path);
+        if (!double.IsNaN(MinBpm) || !double.IsNaN(MaxBpm))
+        {
+            if (a2?.Bpm is not { } bpm) return false;
+            if (!double.IsNaN(MinBpm) && bpm < MinBpm) return false;
+            if (!double.IsNaN(MaxBpm) && bpm > MaxBpm) return false;
+        }
+        return _keys.Count == 0 || (a2?.Camelot is { } c && _keys.Contains(c));
+    }
+
     protected override string Summary(int count, TimeSpan total) => $"{count:N0} songs · {Format(total)} of {Format(TimeSpan.FromHours(Hours))}";
 
     /// <summary>Creates a playlist. <paramref name="reshuffle"/> picks a different mix from the same settings.</summary>
@@ -84,10 +147,18 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
             StatusText = "Waiting for the library scan";
             await App.Library.WaitForScanAsync();
         }
-        var library = App.Library.AllTracks;
-        if (library.Count == 0)
+        var all = App.Library.AllTracks;
+        if (all.Count == 0)
         {
             StatusText = "The library is empty";
+            return;
+        }
+        var include = Split(Artists);
+        var exclude = Split(ExcludeArtists);
+        var library = all.Where(t => PassesFilters(t, include, exclude)).ToList();
+        if (library.Count == 0)
+        {
+            StatusText = "No songs pass the filters";
             return;
         }
 
@@ -123,9 +194,12 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
             }
 
             var playlist = await Task.Run(() => PlaylistBuilder.Build(library, request, popularity));
+            IReadOnlyList<RankedTrack> tracks = playlist.Tracks;
+            if (HarmonicMix)
+                tracks = HarmonicOrder.Order(tracks, t => App.AnalysisService.Get(t.Track.Path)?.Camelot, t => App.AnalysisService.Get(t.Track.Path)?.Bpm);
             Loading = true;
             Rows.Clear();
-            foreach (var t in playlist.Tracks) Rows.Add(new PlaylistRow(t));
+            foreach (var t in tracks) Rows.Add(new PlaylistRow(t));
             Loading = false;
 
             StatusText = playlist.Tracks.Count == 0

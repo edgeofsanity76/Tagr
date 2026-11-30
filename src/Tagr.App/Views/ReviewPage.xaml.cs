@@ -30,6 +30,13 @@ public sealed partial class ReviewPage : Page
         else ViewModel.RefreshLibraries(); // put the list back on the previous choice
     }
 
+    public AnalysisService Analysis => App.AnalysisService;
+
+    private async void EditTags_Click(object sender, RoutedEventArgs e) => await TrackMenu.EditSelectionAsync(Results, r => (r as MatchRow)?.Track);
+    private async void Analyse_Click(object sender, RoutedEventArgs e) => await ViewModel.AnalyseAsync();
+    private void StopAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Stop();
+    private void ResumeAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Resume();
+
     public ReviewViewModel ViewModel => App.Review;
 
     protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)

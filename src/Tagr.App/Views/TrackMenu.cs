@@ -22,7 +22,7 @@ internal static class TrackMenu
         {
             var item = Row(e.OriginalSource as DependencyObject, list);
             if (item is null) return;
-            var rows = Selection(list, item);
+            var rows = Ordered(list, Selection(list, item));
             var tracks = rows.Select(track).OfType<TrackFile>().ToList();
             if (tracks.Count == 0) return;
 
@@ -50,7 +50,7 @@ internal static class TrackMenu
         if (list.SelectionMode is ListViewSelectionMode.Extended or ListViewSelectionMode.Multiple && list.SelectedItems.Contains(clicked))
             return list.SelectedItems.ToList();
         if (list.SelectionMode != ListViewSelectionMode.None) list.SelectedItem = clicked;
-        return [clicked];
+        return new[] { clicked };
     }
 
     private static MenuFlyout Build(XamlRoot root, List<TrackFile> tracks, Action? remove)
@@ -102,39 +102,66 @@ internal static class TrackMenu
         App.ManualPlaylists.Add(tracks);
     }
 
-    /// <summary>Edit tags for one or more songs. With several songs, fields left blank are kept as they are.</summary>
+    /// <summary>Opens the tag editor for the selected rows (the toolbar's Edit tags button).</summary>
+    public static async Task EditSelectionAsync(ListViewBase list, Func<object, TrackFile?> track)
+    {
+        var tracks = Ordered(list, list.SelectedItems.ToList()).Select(track).OfType<TrackFile>().ToList();
+        if (tracks.Count > 0) await EditAsync(list.XamlRoot, tracks);
+    }
+
+    /// <summary>Rows in list order (the selection is in the order it was clicked).</summary>
+    private static List<object> Ordered(ListViewBase list, IEnumerable<object> rows) =>
+        rows.OrderBy(r => list.Items.IndexOf(r)).ToList();
+
+    private const string MultipleValues = "(Multiple values)";
+
+    /// <summary>
+    /// Edit tags for one or more songs. With several songs, a field that differs shows "(Multiple values)" and is left
+    /// alone unless something is typed; "Clear" empties it for every song. Written as one update that Undo reverses.
+    /// </summary>
     private static async Task EditAsync(XamlRoot root, List<TrackFile> tracks)
     {
+        var many = tracks.Count > 1;
         string? Common(Func<TagData, string?> get)
         {
             var values = tracks.Select(t => get(t.Current) ?? "").Distinct().ToList();
             return values.Count == 1 ? values[0] : null;
         }
 
-        var many = tracks.Count > 1;
-        TextBox Field(string header, Func<TagData, string?> get) => new()
+        var grid = new Grid { ColumnSpacing = 8, RowSpacing = 8, MinWidth = 420 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var fields = new List<(TextBox Box, CheckBox Clear, Func<TagData, string?> Get, Func<TagData, string?, TagData> Set)>();
+        void Field(string name, Func<TagData, string?> get, Func<TagData, string?, TagData> set)
         {
-            Header = header,
-            Text = Common(get) ?? "",
-            PlaceholderText = many && Common(get) is null ? "Different values" : "",
-        };
+            var row = grid.RowDefinitions.Count;
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var label = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center };
+            var common = Common(get);
+            var box = new TextBox { Text = common ?? "", PlaceholderText = common is null ? MultipleValues : "" };
+            var clear = new CheckBox { Content = "Clear", MinWidth = 0 };
+            clear.Checked += (_, _) => { box.Text = ""; box.IsEnabled = false; };
+            clear.Unchecked += (_, _) => box.IsEnabled = true;
+            Grid.SetRow(label, row); Grid.SetRow(box, row); Grid.SetRow(clear, row);
+            Grid.SetColumn(box, 1); Grid.SetColumn(clear, 2);
+            grid.Children.Add(label); grid.Children.Add(box); grid.Children.Add(clear);
+            fields.Add((box, clear, get, set));
+        }
 
-        var title = Field("Title", t => t.Title);
-        var artist = Field("Artist", t => t.Artist);
-        var album = Field("Album", t => t.Album);
-        var albumArtist = Field("Album artist", t => t.AlbumArtist);
-        var year = Field("Year", t => t.Year?.ToString());
-        var genre = Field("Genre", t => t.Genre);
-        var number = Field("Track", t => t.TrackNumber?.ToString());
+        static uint? Number(string? text) => uint.TryParse(text, out var n) && n > 0 ? n : null;
+        if (!many) Field("Title", t => t.Title, (t, v) => t with { Title = v });
+        Field("Artist", t => t.Artist, (t, v) => t with { Artist = v });
+        Field("Album", t => t.Album, (t, v) => t with { Album = v });
+        Field("Album artist", t => t.AlbumArtist, (t, v) => t with { AlbumArtist = v });
+        Field("Year", t => t.Year?.ToString(), (t, v) => t with { Year = Number(v) });
+        Field("Genre", t => t.Genre, (t, v) => t with { Genre = v });
+        if (!many) Field("Track", t => t.TrackNumber?.ToString(), (t, v) => t with { TrackNumber = Number(v) });
 
-        var panel = new StackPanel { Spacing = 8, MinWidth = 380 };
-        if (!many) panel.Children.Add(title);
-        panel.Children.Add(artist);
-        panel.Children.Add(album);
-        panel.Children.Add(albumArtist);
-        panel.Children.Add(year);
-        panel.Children.Add(genre);
-        if (!many) panel.Children.Add(number);
+        var panel = new StackPanel { Spacing = 12 };
+        panel.Children.Add(grid);
+        var renumber = new CheckBox { Content = $"Number tracks 1–{tracks.Count} in list order" };
+        if (many) panel.Children.Add(renumber);
 
         var dialog = new ContentDialog
         {
@@ -147,23 +174,16 @@ internal static class TrackMenu
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
-        // A field is written only if it was changed from what the dialog showed.
-        string? Changed(TextBox box, Func<TagData, string?> get) =>
-            box.Text.Trim() == (Common(get) ?? "") ? null : box.Text.Trim();
-
-        static uint? Number(string text) => uint.TryParse(text, out var n) && n > 0 ? n : null;
-        static string? Text(string text) => text.Length == 0 ? null : text;
-
-        var updates = tracks.Select(t =>
+        // A field is written only if it was cleared or changed from what the dialog showed.
+        var changes = fields
+            .Select(f => (f.Set, Value: f.Clear.IsChecked == true ? "" : f.Box.Text.Trim(), Changed: f.Clear.IsChecked == true || f.Box.Text.Trim() != (Common(f.Get) ?? "")))
+            .Where(c => c.Changed)
+            .ToList();
+        var updates = tracks.Select((t, i) =>
         {
             var target = t.Current;
-            if (!many && Changed(title, x => x.Title) is { } ti) target = target with { Title = Text(ti) };
-            if (Changed(artist, x => x.Artist) is { } ar) target = target with { Artist = Text(ar) };
-            if (Changed(album, x => x.Album) is { } al) target = target with { Album = Text(al) };
-            if (Changed(albumArtist, x => x.AlbumArtist) is { } aa) target = target with { AlbumArtist = Text(aa) };
-            if (Changed(year, x => x.Year?.ToString()) is { } y) target = target with { Year = Number(y) };
-            if (Changed(genre, x => x.Genre) is { } g) target = target with { Genre = Text(g) };
-            if (!many && Changed(number, x => x.TrackNumber?.ToString()) is { } n) target = target with { TrackNumber = Number(n) };
+            foreach (var (set, value, _) in changes) target = set(target, value.Length == 0 ? null : value);
+            if (renumber.IsChecked == true) target = target with { TrackNumber = (uint)(i + 1) };
             return new TagUpdate(t, target);
         }).ToList();
         await App.Review.WriteAsync(updates);

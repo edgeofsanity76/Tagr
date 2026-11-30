@@ -36,8 +36,20 @@
                                   SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}" />
                         <TextBox Header="Words" TextWrapping="Wrap" PlaceholderText="Any"
                                  Text="{x:Bind ViewModel.Keywords, Mode=TwoWay}" />
-                        <TextBox Header="Genres" TextWrapping="Wrap" PlaceholderText="Any"
-                                 Text="{x:Bind ViewModel.Genres, Mode=TwoWay}" />
+                        <Grid ColumnSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Header="Genres" TextWrapping="Wrap" PlaceholderText="Any"
+                                     Text="{x:Bind ViewModel.Genres, Mode=TwoWay}" />
+                            <DropDownButton Grid.Column="1" VerticalAlignment="Bottom" AutomationProperties.Name="Add genre" Padding="8,6">
+                                <FontIcon Glyph="&#xE710;" FontSize="12" />
+                                <DropDownButton.Flyout>
+                                    <MenuFlyout x:Name="GenreMenu" Placement="Bottom" Opening="GenreMenu_Opening" />
+                                </DropDownButton.Flyout>
+                            </DropDownButton>
+                        </Grid>
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -48,6 +60,38 @@
                             <NumberBox Grid.Column="1" Header="To year" PlaceholderText="Any" Minimum="1950" Maximum="2100"
                                        Value="{x:Bind ViewModel.ToYear, Mode=TwoWay}" />
                         </Grid>
+                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12">
+                            <Expander.Header>
+                                <TextBlock Text="{x:Bind ViewModel.FiltersHeader, Mode=OneWay}" />
+                            </Expander.Header>
+                            <StackPanel Spacing="12">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <NumberBox Header="Min BPM" PlaceholderText="Any" Minimum="40" Maximum="250"
+                                               Value="{x:Bind ViewModel.MinBpm, Mode=TwoWay}" />
+                                    <NumberBox Grid.Column="1" Header="Max BPM" PlaceholderText="Any" Minimum="40" Maximum="250"
+                                               Value="{x:Bind ViewModel.MaxBpm, Mode=TwoWay}" />
+                                </Grid>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Key" />
+                                    <DropDownButton HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                                        <TextBlock Text="{x:Bind ViewModel.KeysText, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                        <DropDownButton.Flyout>
+                                            <Flyout Placement="Bottom" Opening="KeyFlyout_Opening">
+                                                <Grid x:Name="KeyGrid" ColumnSpacing="4" RowSpacing="0" />
+                                            </Flyout>
+                                        </DropDownButton.Flyout>
+                                    </DropDownButton>
+                                </StackPanel>
+                                <CheckBox Content="Harmonic mix" IsChecked="{x:Bind ViewModel.HarmonicMix, Mode=TwoWay}"
+                                          ToolTipService.ToolTip="Order by compatible keys" />
+                                <TextBox Header="Artists" PlaceholderText="Any" Text="{x:Bind ViewModel.Artists, Mode=TwoWay}" />
+                                <TextBox Header="Exclude artists" PlaceholderText="None" Text="{x:Bind ViewModel.ExcludeArtists, Mode=TwoWay}" />
+                            </StackPanel>
+                        </Expander>
                         <StackPanel>
                             <Slider Header="Strictness" Minimum="0" Maximum="100" StepFrequency="5" TickFrequency="25" TickPlacement="Outside"
                                     Value="{x:Bind ViewModel.Strictness, Mode=TwoWay}" />

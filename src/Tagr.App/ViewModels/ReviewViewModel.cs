@@ -498,6 +498,16 @@ public sealed class ReviewViewModel : ObservableObject
         }
     }
 
+    /// <summary>Analyses tempo, key and waveforms for the chosen tracks in the background.</summary>
+    public async Task AnalyseAsync()
+    {
+        if (App.Library.IsScanning) await App.Library.WaitForScanAsync();
+        var (tracks, _) = await TracksInScopeAsync();
+        var paths = tracks.Where(t => !t.HasError).Select(t => t.Path).ToList();
+        if (paths.Count == 0) { StatusText = "No tracks"; return; }
+        App.AnalysisService.Start(paths);
+    }
+
     /// <summary>Writes tags typed in the Edit tags dialog (can be undone like any update).</summary>
     public async Task WriteAsync(IReadOnlyList<TagUpdate> updates)
     {

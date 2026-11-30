@@ -31,7 +31,7 @@
             SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="LibraryItem" Content="Library" Tag="library" Icon="Audio" />
-                <NavigationViewItem Content="Match &amp; update" Tag="review" Icon="Sync" />
+                <NavigationViewItem Content="Analyse &amp; Tag" Tag="review" Icon="Sync" />
                 <NavigationViewItem Content="Playlists" Tag="manual" Icon="List" />
                 <NavigationViewItem Content="Smart playlist" Tag="playlists" Icon="Shuffle" />
             </NavigationView.MenuItems>

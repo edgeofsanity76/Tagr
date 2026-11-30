@@ -14,6 +14,9 @@ public sealed class AppSettings
     /// <summary>Write confident matches as soon as the lookup finishes, without Apply.</summary>
     public bool AutoUpdate { get; set; }
 
+    /// <summary>Library columns shown, by key (empty = the defaults).</summary>
+    public List<string> LibraryColumns { get; set; } = [];
+
     /// <summary>How many files are read or matched at the same time.</summary>
     public int MaxParallelism { get; set; } = Math.Clamp(Environment.ProcessorCount, 2, 16);
 

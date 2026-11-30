@@ -111,8 +111,8 @@ public sealed class LibraryViewModel : ObservableObject
             var tracks = await _scanner.ScanAsync(Folders.ToList(), App.Settings.MaxParallelism, progress, _cts.Token);
             SetTracks(tracks);
             
-            // Analyse tempo, key and waveforms in the background (cached, so only new or changed songs take time).
-            StartAnalysis();
+            // Show tempo, key and waveforms already analysed (analysing is started on the Analyse & Tag page).
+            ShowCachedAnalysis();
             StatusText = _all.Count == 0
                 ? "No MP3 files found"
                 : "";
@@ -164,7 +164,7 @@ public sealed class LibraryViewModel : ObservableObject
     private readonly Dictionary<string, TrackRow> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private bool _listening;
 
-    private void StartAnalysis()
+    private void ShowCachedAnalysis()
     {
         var service = App.AnalysisService;
         if (!_listening)
@@ -178,7 +178,7 @@ public sealed class LibraryViewModel : ObservableObject
             };
             _listening = true;
         }
-        service.Start(_all.Where(r => !r.File.HasError).Select(r => r.File.Path).ToList());
+        service.LoadCached(_all.Where(r => !r.File.HasError).Select(r => r.File.Path).ToList());
     }
 
     private void SetTracks(IReadOnlyList<TrackFile> tracks)
@@ -204,6 +204,36 @@ public sealed class LibraryViewModel : ObservableObject
         OnPropertyChanged(nameof(HasFolders));
     }
 
-    private void ApplyFilter() =>
-        VisibleTracks = _all.Where(r => (!_issuesOnly || r.HasIssues) && r.Matches(_filter)).ToList();
+    private string? _sortKey;
+    private bool _sortDescending;
+
+    /// <summary>Sorts by a column (see <see cref="LibraryColumns"/>); sorting by the same column again reverses it.</summary>
+    public void SortBy(string key)
+    {
+        _sortDescending = _sortKey == key && !_sortDescending;
+        _sortKey = key;
+        ApplyFilter();
+    }
+
+    private static IComparable SortValue(TrackRow r, string key) => key switch
+    {
+        "Artist" => r.Artist, "Album" => r.Album, "AlbumArtist" => r.AlbumArtist, "Genre" => r.Genre,
+        "Year" => r.File.Current.Year ?? 0, "Track" => r.File.Current.TrackNumber ?? 0, "Disc" => r.File.Extra?.Disc ?? 0,
+        "Composer" => r.Composer, "Comment" => r.Comment, "Bpm" => r.Analysis?.Bpm ?? 0, "Key" => r.Analysis?.Camelot ?? "",
+        "Duration" => r.File.Duration ?? TimeSpan.Zero, "Bitrate" => r.File.Extra?.Bitrate ?? 0, "FileName" => r.FileName,
+        "Folder" => r.Folder, "Added" => r.File.Extra?.Added ?? DateTime.MinValue, "Status" => r.MissingCount,
+        _ => r.Title,
+    };
+
+    private void ApplyFilter()
+    {
+        var rows = _all.Where(r => (!_issuesOnly || r.HasIssues) && r.Matches(_filter));
+        if (_sortKey is { } key)
+        {
+            var comparer = Comparer<IComparable>.Create((a, b) =>
+                a is string x && b is string y ? string.Compare(x, y, StringComparison.CurrentCultureIgnoreCase) : a.CompareTo(b));
+            rows = _sortDescending ? rows.OrderByDescending(r => SortValue(r, key), comparer) : rows.OrderBy(r => SortValue(r, key), comparer);
+        }
+        VisibleTracks = rows.ToList();
+    }
 }

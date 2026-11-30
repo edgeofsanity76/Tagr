@@ -14,11 +14,33 @@ public sealed partial class LibraryPage : Page
 
     public LibraryViewModel ViewModel => App.Library;
 
+    private void Header_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is string key) ViewModel.SortBy(key);
+    }
+
+    // Right-click a column heading: choose which columns show.
+    private void Header_RightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        foreach (var column in LibraryColumns.All)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = column.Header, IsChecked = LibraryColumns.Current.IsShown(column.Key), IsEnabled = column.Key != "Title" };
+            item.Click += (_, _) => LibraryColumns.Current.Set(column.Key, item.IsChecked);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var reset = new MenuFlyoutItem { Text = "Reset columns" };
+        reset.Click += (_, _) => LibraryColumns.Current.Reset();
+        menu.Items.Add(reset);
+        menu.ShowAt((FrameworkElement)sender, e.GetPosition((FrameworkElement)sender));
+        e.Handled = true;
+    }
+
+    private async void EditTags_Click(object sender, RoutedEventArgs e) => await TrackMenu.EditSelectionAsync(Tracks, r => (r as TrackRow)?.File);
+
     /// <summary>Background analysis progress (tempo, key, waveforms).</summary>
-    public AnalysisService Analysis => App.AnalysisService;
     
-    private void StopAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Stop();
-    private void ResumeAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Resume();
 
     private async void AddFolder_Click(object sender, RoutedEventArgs e)
     {

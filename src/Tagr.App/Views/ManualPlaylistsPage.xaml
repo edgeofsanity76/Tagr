@@ -4,7 +4,6 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Tagr.App.ViewModels"
-    xmlns:pl="using:Tagr.Core.Playlists"
     xmlns:ctl="using:Tagr.App.Controls"
     NavigationCacheMode="Required">
 
@@ -41,21 +40,8 @@
                     <Button Click="Delete_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}">Delete</Button>
                 </StackPanel>
                 <ListView Grid.Row="1" x:Name="SavedList" SelectionMode="Single"
-                          ItemsSource="{x:Bind ViewModel.SavedPlaylists, Mode=OneWay}"
-                          SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="pl:SavedPlaylist">
-                            <Grid Padding="0,6,0,6" ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{x:Bind Songs}" Opacity="0.6" VerticalAlignment="Center"
-                                           Style="{StaticResource CaptionTextBlockStyle}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
+                          ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                          SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}" DisplayMemberPath="Label">
                 </ListView>
             </Grid>
         </Border>
