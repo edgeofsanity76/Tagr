@@ -413,7 +413,7 @@ public sealed class ReviewViewModel : ObservableObject
         {
             await service.MatchAsync(tracks, App.Settings.MaxParallelism, progress, _cts.Token, _incoming.Enqueue);
             FlushIncoming();
-            StatusText = $"{Count(ReviewSection.Ready):N0} ready · {Count(ReviewSection.NeedsDecision):N0} to check · {Count(ReviewSection.NoMatch):N0} not found";
+            StatusText = $"{Count(ReviewSection.Ready):N0} ready · {Count(ReviewSection.NoMatch):N0} not found";
         }
         catch (OperationCanceledException)
         {
@@ -484,7 +484,7 @@ public sealed class ReviewViewModel : ObservableObject
             SetRows(_rows.Where(r => !toApply.Contains(r) || failed.Contains(r.Track.Path)));
 
             StatusText = outcome.Failures.Count == 0
-                ? $"Updated {outcome.Updated.Count:N0}" + (confidentOnly ? $" automatically · {Count(ReviewSection.NeedsDecision):N0} to check · {Count(ReviewSection.NoMatch):N0} not found" : "")
+                ? $"Updated {outcome.Updated.Count:N0}" + (confidentOnly ? $" automatically · {Count(ReviewSection.NoMatch):N0} not found" : "")
                 : $"Updated {outcome.Updated.Count:N0} · {outcome.Failures.Count:N0} failed ({outcome.Failures[0].Message})";
         }
         catch (OperationCanceledException)
@@ -552,6 +552,14 @@ public sealed class ReviewViewModel : ObservableObject
     {
         var (tracks, _) = await TracksInScopeAsync();
         await WriteBpmAsync(tracks.Where(t => !t.HasError).ToList());
+    }
+
+    /// <summary>Starts analysing the chosen tracks in the background (alongside a lookup).</summary>
+    public async Task StartAnalysisForScopeAsync()
+    {
+        if (App.Library.IsScanning) await App.Library.WaitForScanAsync();
+        var (tracks, _) = await TracksInScopeAsync();
+        App.AnalysisService.Start(tracks.Where(t => !t.HasError).Select(t => t.Path).ToList());
     }
 
     /// <summary>Reason given to rows added by Analyse that haven't been looked up.</summary>

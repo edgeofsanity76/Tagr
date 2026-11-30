@@ -94,10 +94,41 @@ public class MatchingTests
     }
 
     [Fact]
-    public void Wrong_artist_is_not_confident()
+    public void Wrong_artist_is_not_picked()
     {
         var result = MatchClassifier.Classify(Track, Query, [Candidate("Ryan Adams", "Wonderwall", "Love Is Hell", 2004)]);
 
-        Assert.NotEqual(MatchStatus.Confident, result.Status);
+        Assert.Equal(MatchStatus.NoMatch, result.Status);
+        Assert.Null(result.Suggested);
+        Assert.Single(result.Candidates); // still there to choose by hand
+    }
+
+    [Fact]
+    public void Never_asks_when_the_song_was_found()
+    {
+        var result = MatchClassifier.Classify(Track, Query,
+        [
+            Candidate("Oasis", "Wonderwall", "Stop the Clocks", 2006, "Rock"),
+            Candidate("Oasis", "Wonderwall (Live)", "Familiar to Millions", 2000, "Britpop"),
+            Candidate("Oasis", "Wonderwall", "(What's the Story) Morning Glory?", 1995, "Rock"),
+        ]);
+
+        Assert.Equal(MatchStatus.Confident, result.Status);
+        Assert.Equal(1995u, result.Suggested!.Tags.Year);
+    }
+
+    [Fact]
+    public void Year_is_the_earliest_release_even_when_a_later_version_is_picked()
+    {
+        // Only the remaster is titled exactly as the file, but the song first came out in 1995.
+        var track = new TrackFile("x.mp3", new TagData { Title = "Wonderwall - Remastered", Artist = "Oasis" }, new ParsedName(null, "x", null));
+        var result = MatchClassifier.Classify(track, track.ToQuery(),
+        [
+            Candidate("Oasis", "Wonderwall", "(What's the Story) Morning Glory?", 1995, "Rock"),
+            Candidate("Oasis", "Wonderwall - Remastered", "(What's the Story) Morning Glory? (Remastered)", 2014, "Rock"),
+        ]);
+
+        Assert.Equal("Wonderwall - Remastered", result.Suggested!.Tags.Title);
+        Assert.Equal(1995u, result.Suggested.Tags.Year);
     }
 }

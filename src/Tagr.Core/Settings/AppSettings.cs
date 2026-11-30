@@ -17,6 +17,9 @@ public sealed class AppSettings
     /// <summary>Use the slower, more thorough tempo detection for every analysis.</summary>
     public bool DetailedAnalysis { get; set; } = true;
 
+    /// <summary>When scanning or looking up: "Ask", "Always" (also analyse) or "Never".</summary>
+    public string AnalyseWhenScanning { get; set; } = "Ask";
+
     /// <summary>Library columns shown, by key (empty = the defaults).</summary>
     public List<string> LibraryColumns { get; set; } = [];
 

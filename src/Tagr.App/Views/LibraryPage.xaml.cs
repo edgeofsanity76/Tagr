@@ -47,8 +47,10 @@ public sealed partial class LibraryPage : Page
     private async void AddFolder_Click(object sender, RoutedEventArgs e)
     {
         var folder = await FolderPickerHelper.PickAsync();
-        if (folder is not null)
-            await ViewModel.AddFolderAsync(folder);
+        if (folder is null) return;
+        var analyse = await AnalysePrompt.AskAsync(XamlRoot);
+        await ViewModel.AddFolderAsync(folder);
+        if (analyse) ViewModel.AnalyseAll();
     }
 
     private async void RemoveFolder_Click(object sender, RoutedEventArgs e)
@@ -57,7 +59,12 @@ public sealed partial class LibraryPage : Page
             await ViewModel.RemoveFolderAsync(folder);
     }
 
-    private async void Rescan_Click(object sender, RoutedEventArgs e) => await ViewModel.RescanAsync();
+    private async void Rescan_Click(object sender, RoutedEventArgs e)
+    {
+        var analyse = await AnalysePrompt.AskAsync(XamlRoot);
+        await ViewModel.RescanAsync();
+        if (analyse) ViewModel.AnalyseAll();
+    }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
 

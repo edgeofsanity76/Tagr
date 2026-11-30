@@ -117,7 +117,7 @@
         <StackPanel Grid.Row="3" Spacing="8">
         <SelectorBar x:Name="Sections" SelectionChanged="Sections_SelectionChanged">
             <SelectorBarItem Text="{x:Bind ViewModel.AllHeader, Mode=OneWay}" />
-            <SelectorBarItem Text="{x:Bind ViewModel.DecisionHeader, Mode=OneWay}" />
+            <SelectorBarItem Text="{x:Bind ViewModel.DecisionHeader, Mode=OneWay}" Visibility="Collapsed" />
             <SelectorBarItem Text="{x:Bind ViewModel.ReadyHeader, Mode=OneWay}" />
             <SelectorBarItem Text="{x:Bind ViewModel.NoMatchHeader, Mode=OneWay}" />
             <SelectorBarItem Text="{x:Bind ViewModel.UpToDateHeader, Mode=OneWay}" />

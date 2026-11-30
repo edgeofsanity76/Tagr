@@ -24,6 +24,11 @@
                         <x:String>Normal</x:String>
                         <x:String>High (fastest)</x:String>
                     </RadioButtons>
+                    <ComboBox x:Name="ScanBox" Header="When scanning" SelectionChanged="Scan_SelectionChanged" MinWidth="200">
+                        <x:String>Ask</x:String>
+                        <x:String>Always analyse</x:String>
+                        <x:String>Never analyse</x:String>
+                    </ComboBox>
                     <CheckBox x:Name="DetailedBox" Content="Detailed analysis" Checked="Detailed_Changed" Unchecked="Detailed_Changed"
                               ToolTipService.ToolTip="Slower, more accurate" />
                 </StackPanel>

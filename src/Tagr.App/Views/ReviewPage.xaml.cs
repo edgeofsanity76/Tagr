@@ -109,7 +109,11 @@ public sealed partial class ReviewPage : Page
             ViewModel.ToggleGroupBy(by);
     }
 
-    private async void Match_Click(object sender, RoutedEventArgs e) => await ViewModel.MatchAsync();
+    private async void Match_Click(object sender, RoutedEventArgs e)
+    {
+        if (await AnalysePrompt.AskAsync(XamlRoot)) await ViewModel.StartAnalysisForScopeAsync();
+        await ViewModel.MatchAsync();
+    }
 
     private async void Apply_Click(object sender, RoutedEventArgs e) => await ViewModel.ApplyAsync();
 

@@ -21,6 +21,7 @@ public sealed partial class SettingsPage : Page
         ParallelismBox.Value = App.Settings.MaxParallelism;
         AnalysisButtons.SelectedIndex = (int)App.Settings.AnalysisPriority;
         DetailedBox.IsChecked = App.Settings.DetailedAnalysis;
+        ScanBox.SelectedIndex = App.Settings.AnalyseWhenScanning switch { "Always" => 1, "Never" => 2, _ => 0 };
 
         _loaded = true;
     }
@@ -43,6 +44,13 @@ public sealed partial class SettingsPage : Page
         App.Settings.AnalysisPriority = (Core.Settings.AnalysisPriority)AnalysisButtons.SelectedIndex;
         App.SaveSettings();
         App.AnalysisService.Restart(); // apply the new priority to work in progress
+    }
+
+    private void Scan_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded || ScanBox.SelectedIndex < 0) return;
+        App.Settings.AnalyseWhenScanning = ScanBox.SelectedIndex switch { 1 => "Always", 2 => "Never", _ => "Ask" };
+        App.SaveSettings();
     }
 
     private void Detailed_Changed(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)

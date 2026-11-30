@@ -221,6 +221,10 @@ public sealed class LibraryViewModel : ObservableObject
     public void Cancel() => _cts?.Cancel();
 
     /// <summary>Waits until a scan in progress (such as the one at start-up) has finished.</summary>
+    /// <summary>Analyses every song in the library (songs already analysed are skipped).</summary>
+    public void AnalyseAll() =>
+        App.AnalysisService.Start(_all.Where(r => !r.File.HasError).Select(r => r.File.Path).ToList());
+
     public async Task WaitForScanAsync()
     {
         while (IsScanning) await Task.Delay(100);
