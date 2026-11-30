@@ -3,9 +3,9 @@ using Tagr.Core.Models;
 namespace Tagr.Core.Matching;
 
 /// <summary>
-/// Ranks candidates and always picks one by itself: from the results for this song (same title and artist, else
-/// same title, else anything close enough) it takes the earliest release, preferring the title exactly as written
-/// over "Remastered", "Live" or edit versions. Only when no result is close is the track left as no match.
+/// Ranks candidates and picks one by itself, never asking: from the results by the same artist (any artist when the
+/// file has none) it takes the earliest release of the song, preferring the title exactly as written over
+/// "Remastered", "Live" or edit versions. Covers by a clearly different artist are never picked: "Not found".
 /// </summary>
 public static class MatchClassifier
 {
@@ -28,17 +28,17 @@ public static class MatchClassifier
         if (scored.Count == 0)
             return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No results");
 
-        // The best group of results to pick from: the same song by the same artist, else the same title by anyone,
-        // else anything close enough. Tagr always picks; nothing is left for the user to choose.
+        // Pick from results by the same artist (loosely: "feat.", "&"/"and", "The" and the artist in the file name
+        // all count), the same title first. Only when the file has no artist at all may any artist be picked.
+        // A result by a clearly different artist (a cover) is never picked.
         var title = MatchScorer.Normalize(query.Title);
         var plausible = scored.Where(c => c.Score >= PlausibleScore).ToList();
-        var sameTitle = plausible.Where(c => MatchScorer.Normalize(c.Tags.Title) == title).ToList();
-        var sameSong = sameTitle.Where(c => string.IsNullOrWhiteSpace(query.Artist)
-                                            || MatchScorer.Similarity(query.Artist, c.Tags.Artist) >= ArtistSimilarity).ToList();
-        var song = sameSong.Count > 0 ? sameSong : sameTitle.Count > 0 ? sameTitle : plausible;
+        var byArtist = string.IsNullOrWhiteSpace(query.Artist) ? plausible : plausible.Where(c => SameArtist(query.Artist, c.Tags.Artist)).ToList();
+        var sameTitle = byArtist.Where(c => MatchScorer.Normalize(c.Tags.Title) == title).ToList();
+        var song = sameTitle.Count > 0 ? sameTitle : byArtist;
 
         if (song.Count == 0)
-            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No close match");
+            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "Not found");
 
         // Titled exactly as the song first (if any are), then the earliest release, then the best score.
         bool Exact(ScoredCandidate c) =>
@@ -56,5 +56,17 @@ public static class MatchClassifier
             scored[index] = pick with { Candidate = pick.Candidate with { Tags = pick.Tags with { Year = years.Min() } } };
         return new MatchResult(track, query, scored, MatchStatus.Confident, index,
             years.Count > 1 ? $"Earliest of {song.Count} releases" : "Match");
+    }
+
+    /// <summary>The same artist, loosely: ignores "feat." guests, "&amp;"/"and", "The", case and accents, and allows one
+    /// to contain the other ("Nelly" and "Nelly feat. Kelly Rowland").</summary>
+    public static bool SameArtist(string? fileArtist, string? resultArtist)
+    {
+        var a = MatchScorer.Normalize(fileArtist);
+        var b = MatchScorer.Normalize(resultArtist);
+        if (a.Length == 0 || b.Length == 0) return false;
+        if (a == b || MatchScorer.Similarity(fileArtist, resultArtist) >= ArtistSimilarity) return true;
+        static bool Contains(string x, string y) => $" {x} ".Contains($" {y} ", StringComparison.Ordinal);
+        return Contains(a, b) || Contains(b, a);
     }
 }

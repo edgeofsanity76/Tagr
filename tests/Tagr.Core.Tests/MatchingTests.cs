@@ -94,19 +94,35 @@ public class MatchingTests
     }
 
     [Fact]
-    public void Same_artist_is_preferred_but_something_is_always_picked()
+    public void A_cover_by_another_artist_is_never_picked()
     {
-        var other = MatchClassifier.Classify(Track, Query, [Candidate("Ryan Adams", "Wonderwall", "Love Is Hell", 2004)]);
-        Assert.Equal(MatchStatus.Confident, other.Status);
+        var result = MatchClassifier.Classify(Track, Query, [Candidate("Ryan Adams", "Wonderwall", "Love Is Hell", 2004)]);
 
-        var both = MatchClassifier.Classify(Track, Query,
-        [
-            Candidate("Ryan Adams", "Wonderwall", "Love Is Hell", 2004),
-            Candidate("Oasis", "Wonderwall", "Stop the Clocks", 2006),
-        ]);
-        Assert.Equal("Oasis", both.Suggested!.Tags.Artist);
+        Assert.Equal(MatchStatus.NoMatch, result.Status);
+        Assert.Null(result.Suggested);
     }
 
+    [Fact]
+    public void Any_artist_may_be_picked_when_the_file_has_none()
+    {
+        var track = new TrackFile("Wonderwall.mp3", new TagData { Title = "Wonderwall" }, new ParsedName(null, "Wonderwall", null));
+        var result = MatchClassifier.Classify(track, track.ToQuery(),
+        [
+            Candidate("Ryan Adams", "Wonderwall", "Love Is Hell", 2004),
+            Candidate("Oasis", "Wonderwall", "(What's the Story) Morning Glory?", 1995),
+        ]);
+
+        Assert.Equal(MatchStatus.Confident, result.Status);
+        Assert.Equal(1995u, result.Suggested!.Tags.Year);
+    }
+
+    [Theory]
+    [InlineData("Nelly Feat. Kelly Rowland", "Nelly", true)]
+    [InlineData("Simon & Garfunkel", "Simon and Garfunkel", true)]
+    [InlineData("The Beatles", "Beatles", true)]
+    [InlineData("Oasis", "Ryan Adams", false)]
+    public void Artists_are_compared_loosely(string file, string result, bool same) =>
+        Assert.Equal(same, MatchClassifier.SameArtist(file, result));
     [Fact]
     public void Never_asks_when_the_song_was_found()
     {
