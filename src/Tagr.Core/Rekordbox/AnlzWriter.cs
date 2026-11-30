@@ -33,16 +33,20 @@ public static class AnlzWriter
 
     public static byte[] Ext(string devicePath, TrackAnalysis analysis)
     {
-        var colour = analysis.ColorDetail.SelectMany(v => new[] { (byte)(v >> 8), (byte)v }).ToArray();
+        // The detailed waveforms are moved by the same amount as the beat grid, so kicks sit on the grid lines.
+        var lead = (int)Math.Round(GridOffsetSeconds * 150);
+        var detail = new byte[lead].Concat(analysis.Detail).ToArray();
+        var colourDetail = new ushort[lead].Concat(analysis.ColorDetail).ToArray();
+        var colour = colourDetail.SelectMany(v => new[] { (byte)(v >> 8), (byte)v }).ToArray();
         return File(
         [
             Path(devicePath),
-            Section("PWV3", [.. Be32(1), .. Be32((uint)analysis.Detail.Length), .. Be32(0x0096_0000)], analysis.Detail),
+            Section("PWV3", [.. Be32(1), .. Be32((uint)detail.Length), .. Be32(0x0096_0000)], detail),
             CueList(hotCues: true),
             CueList(hotCues: false),
             ExtendedCueList(hotCues: true),
             ExtendedCueList(hotCues: false),
-            Section("PWV5", [.. Be32(2), .. Be32((uint)analysis.ColorDetail.Length), .. Be32(0x0096_0305)], colour),
+            Section("PWV5", [.. Be32(2), .. Be32((uint)colourDetail.Length), .. Be32(0x0096_0305)], colour),
             Section("PWV4", [.. Be32(6), .. Be32(ColourPreviewColumns), .. Be32(0)], ColourPreview(analysis.ColorDetail)),
         ]);
     }

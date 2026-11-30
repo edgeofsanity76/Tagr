@@ -23,6 +23,16 @@ public static class BeatGrids
         App.Player.RefreshWaveform();
     }
 
+    /// <summary>
+    /// Moves the grid by whole beats: the beats stay where they are, but which one starts the bar (the red marker on
+    /// players) changes.
+    /// </summary>
+    public static void NudgeBeats(IEnumerable<string> paths, int beats)
+    {
+        foreach (var path in paths)
+            if (App.AnalysisService.Get(path)?.Bpm is { } bpm) Nudge([path], beats * 60 / bpm);
+    }
+
     public static void Reset(IEnumerable<string> paths)
     {
         foreach (var path in paths) App.Settings.GridShifts.Remove(path.ToLowerInvariant());

@@ -190,10 +190,11 @@ public class AnalysisTests
 
         Assert.Equal(["PPTH", "PWV3", "PCOB", "PCO2", "PWV5", "PWV4"], s.Keys);
         Assert.Equal(12 + 12 + 1200 * 6, s["PWV4"].Length); // 1,200 columns of 6 bytes, as rekordbox writes
-        Assert.Equal((uint)a.Detail.Length, BinaryPrimitives.ReadUInt32BigEndian(s["PWV3"].AsSpan(16)));
+        var lead = (int)Math.Round(AnlzWriter.GridOffsetSeconds * 150); // moved with the grid, so kicks sit on it
+        Assert.Equal((uint)(a.Detail.Length + lead), BinaryPrimitives.ReadUInt32BigEndian(s["PWV3"].AsSpan(16)));
         Assert.Equal(0x00960000u, BinaryPrimitives.ReadUInt32BigEndian(s["PWV3"].AsSpan(20)));
-        Assert.Equal(24 + a.Detail.Length, s["PWV3"].Length);
-        Assert.Equal(24 + 2 * a.ColorDetail.Length, s["PWV5"].Length);
+        Assert.Equal(24 + a.Detail.Length + lead, s["PWV3"].Length);
+        Assert.Equal(24 + 2 * (a.ColorDetail.Length + lead), s["PWV5"].Length);
     }
 
     [Fact]

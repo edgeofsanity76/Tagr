@@ -95,6 +95,8 @@ internal static class TrackMenu
         var grid = new MenuFlyoutSubItem { Text = "Beat grid" };
         var paths = tracks.Select(t => t.Path).ToList();
         grid.Items.Add(Item("Move half a beat", "", () => BeatGrids.Nudge(paths, null)));
+        grid.Items.Add(Item("Bar starts one beat later", "", () => BeatGrids.NudgeBeats(paths, 1)));
+        grid.Items.Add(Item("Bar starts one beat earlier", "", () => BeatGrids.NudgeBeats(paths, -1)));
         grid.Items.Add(Item("Earlier 10 ms", "", () => BeatGrids.Nudge(paths, -0.010)));
         grid.Items.Add(Item("Later 10 ms", "", () => BeatGrids.Nudge(paths, 0.010)));
         grid.Items.Add(new MenuFlyoutSeparator());
