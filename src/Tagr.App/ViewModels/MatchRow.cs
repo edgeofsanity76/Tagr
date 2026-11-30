@@ -28,7 +28,7 @@ public enum MatchGroupBy
 /// <summary>
 /// One track on the Match &amp; update page: its current tags, the chosen match, anything typed in by hand and what would change.
 /// </summary>
-public sealed class MatchRow : ObservableObject
+public sealed class MatchRow : AnalysedRow
 {
     private const string Dash = "—";
     private readonly TagEdits _edits = new();
@@ -51,6 +51,9 @@ public sealed class MatchRow : ObservableObject
 
         // Confident matches (including the earliest of several releases) are ticked for you. Strong matches whose
         // releases differ are ticked but stay under Needs your decision; weak matches wait for you to tick them.
+        Analysis = App.AnalysisService.Get(result.Track.Path);
+        State = App.AnalysisService.GetState(result.Track.Path);
+
         _isAccepted = Section == ReviewSection.Ready
                       || (Section == ReviewSection.NeedsDecision && result.Suggested is { Score: >= MatchClassifier.ConfidentScore } && HasChanges);
     }
@@ -90,7 +93,9 @@ public sealed class MatchRow : ObservableObject
 
     private static string Hint(params string?[] options) => options.FirstOrDefault(o => !string.IsNullOrWhiteSpace(o)) ?? Dash;
 
-    public string StatusText => Section switch
+    public bool IsLookedUp => Result.Reason != ReviewViewModel.NotLookedUp;
+
+    public string StatusText => !IsLookedUp ? "Not looked up" : Section switch
     {
         ReviewSection.NeedsDecision => "Check",
         ReviewSection.Ready => "Ready",
@@ -98,7 +103,7 @@ public sealed class MatchRow : ObservableObject
         _ => "Up to date",
     };
 
-    public Microsoft.UI.Xaml.Media.Brush StatusBrush => (Microsoft.UI.Xaml.Media.Brush)Microsoft.UI.Xaml.Application.Current.Resources[Section switch
+    public Microsoft.UI.Xaml.Media.Brush StatusBrush => (Microsoft.UI.Xaml.Media.Brush)Microsoft.UI.Xaml.Application.Current.Resources[!IsLookedUp ? "SystemFillColorNeutralBrush" : Section switch
     {
         ReviewSection.NeedsDecision => "SystemFillColorCautionBrush",
         ReviewSection.Ready => "AccentFillColorDefaultBrush",
@@ -167,7 +172,7 @@ public sealed class MatchRow : ObservableObject
     {
         get
         {
-            if (Proposed is null) return Section == ReviewSection.NoMatch ? "Not found. Type the tags in yourself." : "Choose a match";
+            if (Proposed is null) return !IsLookedUp ? "" : Section == ReviewSection.NoMatch ? "Not found" : "Choose a match";
             var changed = Changes().Select(c => c.Name).ToList();
             var text = changed.Count switch
             {

@@ -450,6 +450,7 @@ public sealed class ReviewViewModel : ObservableObject
             var row = new MatchRow(result, mode);
             row.AcceptedChanged += OnRowChanged;
             _rows.Add(row);
+            _byPath = null;
             if (InSection(row) && PassesFilter(row)) AddVisible(VisibleRows, VisibleGroups, row);
         }
         RefreshCounts();
@@ -498,14 +499,44 @@ public sealed class ReviewViewModel : ObservableObject
         }
     }
 
-    /// <summary>Analyses tempo, key and waveforms for the chosen tracks in the background.</summary>
+    /// <summary>
+    /// Analyses tempo, key and waveforms for the chosen tracks in the background. If the list doesn't already show
+    /// them, it is filled with those tracks (not looked up yet) so each one's progress can be seen.
+    /// </summary>
     public async Task AnalyseAsync()
     {
         if (App.Library.IsScanning) await App.Library.WaitForScanAsync();
         var (tracks, _) = await TracksInScopeAsync();
-        var paths = tracks.Where(t => !t.HasError).Select(t => t.Path).ToList();
-        if (paths.Count == 0) { StatusText = "No tracks"; return; }
-        App.AnalysisService.Start(paths);
+        tracks = tracks.Where(t => !t.HasError).ToList();
+        if (tracks.Count == 0) { StatusText = "No tracks"; return; }
+        var shown = _rows.Select(r => r.Track.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!tracks.All(t => shown.Contains(t.Path)))
+        {
+            SetRows(tracks.Select(t => new MatchRow(new MatchResult(t, t.ToQuery(), [], MatchStatus.NoMatch, -1, NotLookedUp), WriteMode.Overwrite)));
+            ShowSection(null);
+        }
+        App.AnalysisService.Start(tracks.Select(t => t.Path).ToList());
+    }
+
+    /// <summary>Reason given to rows added by Analyse that haven't been looked up.</summary>
+    public const string NotLookedUp = "Not looked up";
+
+    private Dictionary<string, MatchRow>? _byPath;
+
+    private Dictionary<string, MatchRow> ByPath => _byPath ??= _rows
+        .GroupBy(r => r.Track.Path, StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+    public void ApplyAnalysis(IReadOnlyDictionary<string, AnalysisSummary> results)
+    {
+        foreach (var (path, summary) in results)
+            if (ByPath.TryGetValue(path, out var row)) row.Analysis = summary;
+    }
+
+    public void ApplyStates(IReadOnlyDictionary<string, AnalysisState> states)
+    {
+        foreach (var (path, state) in states)
+            if (ByPath.TryGetValue(path, out var row)) row.State = state;
     }
 
     /// <summary>Writes tags typed in the Edit tags dialog (can be undone like any update).</summary>
@@ -582,12 +613,13 @@ public sealed class ReviewViewModel : ObservableObject
     {
         foreach (var row in _rows) row.AcceptedChanged -= OnRowChanged;
         _rows = rows.ToList();
+        _byPath = null;
         foreach (var row in _rows) row.AcceptedChanged += OnRowChanged;
         ApplySection();
         RefreshCounts();
     }
 
-    private bool InSection(MatchRow row) => _section is not { } s || row.Section == s;
+    private bool InSection(MatchRow row) => _section is not { } s || (row.IsLookedUp && row.Section == s);
 
     /// <summary>Rebuilds the visible list (and its groups) from scratch for the current tab and grouping.</summary>
     private void ApplySection()
@@ -657,7 +689,7 @@ public sealed class ReviewViewModel : ObservableObject
         return path.StartsWith(root, StringComparison.OrdinalIgnoreCase);
     }
 
-    private int Count(ReviewSection section) => _rows.Count(r => r.Section == section);
+    private int Count(ReviewSection section) => _rows.Count(r => r.IsLookedUp && r.Section == section);
 
     private static string Format(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes}m" : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes}m" : $"{t.Seconds}s";

@@ -39,7 +39,8 @@ public static class TrackAnalyzer
 {
     public const int FramesPerSecond = 150;
 
-    public static TrackAnalysis Analyze(string path, CancellationToken cancellationToken = default)
+    /// <param name="progress">Called now and then with how much of the song has been decoded (0 to 1).</param>
+    public static TrackAnalysis Analyze(string path, CancellationToken cancellationToken = default, Action<double>? progress = null)
     {
         using var mp3 = new NLayer.MpegFile(path);
         var rate = mp3.SampleRate;
@@ -71,9 +72,12 @@ public static class TrackAnalyzer
 
         var buffer = new float[8192 * channels];
         int read;
+        var length = Math.Max(1L, mp3.Length);
+        var chunks = 0;
         while ((read = mp3.ReadSamples(buffer, 0, buffer.Length)) > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (progress is not null && ++chunks % 16 == 0) progress(Math.Clamp(mp3.Position / (double)length, 0, 1));
             for (var i = 0; i + channels - 1 < read; i += channels)
             {
                 double s = 0;

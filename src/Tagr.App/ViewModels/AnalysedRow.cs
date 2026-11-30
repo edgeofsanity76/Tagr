@@ -20,14 +20,43 @@ public abstract class AnalysedRow : ObservableObject
             if (!SetProperty(ref _analysis, value)) return;
             _waveform = null;
             OnPropertyChanged(nameof(BpmText));
+            OnPropertyChanged(nameof(BpmKeyText));
             OnPropertyChanged(nameof(KeyText));
             OnPropertyChanged(nameof(KeyTooltip));
             OnPropertyChanged(nameof(Waveform));
         }
     }
 
-    /// <summary>"128.00", or a dash when the beat isn't clear, or blank while not analysed yet.</summary>
-    public string BpmText => _analysis is null ? "" : _analysis.Bpm is { } bpm ? bpm.ToString("0.00") : "—";
+    /// <summary>"128.00", "~124.0" when the beat isn't clear (best estimate), or blank while not analysed yet.</summary>
+    public string BpmText => _analysis is null ? "" : _analysis.Bpm is not { } bpm ? "—" : _analysis.BpmApprox ? $"~{bpm:0.0}" : bpm.ToString("0.00");
+
+    private AnalysisState _state;
+
+    /// <summary>Queued, being analysed (with progress) or failed; shown in place of the waveform.</summary>
+    public AnalysisState State
+    {
+        get => _state;
+        set
+        {
+            if (_state == value) return;
+            var phaseChanged = _state.Phase != value.Phase;
+            _state = value;
+            OnPropertyChanged(nameof(StateProgress));
+            if (!phaseChanged) return;
+            OnPropertyChanged(nameof(IsAnalysing));
+            OnPropertyChanged(nameof(StateText));
+            OnPropertyChanged(nameof(ShowStateText));
+        }
+    }
+
+    public Microsoft.UI.Xaml.Visibility IsAnalysing => _state.Phase == AnalysisPhase.Running ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    public double StateProgress => _state.Fraction * 100;
+    public string StateText => _state.Phase switch { AnalysisPhase.Queued => "Queued", AnalysisPhase.Failed => "Failed", _ => "" };
+    public Microsoft.UI.Xaml.Visibility ShowStateText => StateText.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    /// <summary>"124.00 BPM · Am · 8A" for lists without separate columns.</summary>
+    public string BpmKeyText => _analysis is null ? "" :
+        string.Join(" · ", new[] { BpmText == "—" ? null : BpmText + " BPM", _analysis.Key is null ? null : $"{_analysis.Key} · {_analysis.Camelot}" }.Where(x => x is not null));
 
     /// <summary>Key with its Camelot code, for example "Am · 8A".</summary>
     public string KeyText => _analysis?.Key is { } key ? $"{key} · {_analysis.Camelot}" : _analysis is null ? "" : "—";

@@ -94,10 +94,10 @@ public static class RekordboxUsbExport
                 await File.WriteAllBytesAsync(Path.Combine(target, name + ".DAT"), AnlzWriter.Dat(p.DrivePath, result), ct).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(Path.Combine(target, name + ".EXT"), AnlzWriter.Ext(p.DrivePath, result), ct).ConfigureAwait(false);
 
-                var bpm = result.Tempo is { IsConfident: true } t ? t.Bpm : (double?)null;
+                var bpm = result.Tempo?.Bpm; // the best estimate, even when the beat isn't clear
                 lock (analysis) analysis[p.Track.Path] = new UsbTrackAnalysis($"{folder}/{name}.DAT", bpm, result.Key?.Name);
                 Interlocked.Increment(ref analysed);
-                if (bpm is not null) Interlocked.Increment(ref withGrid);
+                if (result.Tempo is { IsUsable: true }) Interlocked.Increment(ref withGrid);
                 progress?.Report((Interlocked.Increment(ref done), plan.Count, "Analysing beats and waveforms"));
             }).ConfigureAwait(false);
         }

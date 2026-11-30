@@ -5,7 +5,13 @@ using Tagr.Core.Audio;
 namespace Tagr.App.ViewModels;
 
 /// <summary>What the lists show from a song's analysis.</summary>
-public sealed record AnalysisSummary(double? Bpm, string? Key, string? Camelot, byte[] Preview);
+/// <param name="BpmApprox">The beat wasn't clear: <see cref="Bpm"/> is the best estimate.</param>
+public sealed record AnalysisSummary(double? Bpm, string? Key, string? Camelot, byte[] Preview, bool BpmApprox = false);
+
+public enum AnalysisPhase { None, Queued, Running, Failed }
+
+/// <summary>Where one song is in the analysis queue; <paramref name="Fraction"/> is 0–1 while running.</summary>
+public readonly record struct AnalysisState(AnalysisPhase Phase, double Fraction = 0);
 
 /// <summary>
 /// Analyses songs in the background when the user asks (tempo, key, waveforms, beatgrid) with worker threads at the
@@ -16,6 +22,8 @@ public sealed class AnalysisService : ObservableObject
     private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
     private readonly ConcurrentDictionary<string, AnalysisSummary> _results = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<(string Path, AnalysisSummary Summary)> _arrived = new();
+    private readonly ConcurrentDictionary<string, AnalysisState> _states = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, AnalysisState> _stateChanges = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherQueueTimer _flush;
     private CancellationTokenSource? _cts;
     private int _done, _total;
@@ -31,6 +39,18 @@ public sealed class AnalysisService : ObservableObject
 
     /// <summary>Raised on the UI thread with songs whose analysis has just become available.</summary>
     public event EventHandler<IReadOnlyDictionary<string, AnalysisSummary>>? Analysed;
+
+    /// <summary>Raised on the UI thread with songs whose place in the queue changed (queued, progress, failed, done).</summary>
+    public event EventHandler<IReadOnlyDictionary<string, AnalysisState>>? StatesChanged;
+
+    public AnalysisState GetState(string path) => _states.GetValueOrDefault(path);
+
+    private void SetState(string path, AnalysisState state)
+    {
+        if (state.Phase == AnalysisPhase.None) _states.TryRemove(path, out _);
+        else _states[path] = state;
+        _stateChanges[path] = state;
+    }
 
     public bool IsRunning { get => _isRunning; private set { if (SetProperty(ref _isRunning, value)) OnPropertyChanged(nameof(StatusText)); } }
 
@@ -78,6 +98,7 @@ public sealed class AnalysisService : ObservableObject
         Cancel();
         var todo = paths.Where(p => !_results.ContainsKey(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (todo.Count == 0) return;
+        foreach (var p in todo) SetState(p, new AnalysisState(AnalysisPhase.Queued));
 
         var cts = _cts = new CancellationTokenSource();
         var queue = new ConcurrentQueue<string>(todo);
@@ -104,16 +125,26 @@ public sealed class AnalysisService : ObservableObject
                 {
                     try
                     {
-                        var a = App.Analysis.GetOrAnalyze(path, cts.Token);
+                        SetState(path, new AnalysisState(AnalysisPhase.Running));
+                        var last = 0.0;
+                        var a = App.Analysis.GetOrAnalyze(path, cts.Token, f =>
+                        {
+                            if (f - last < 0.02) return; // a few dozen updates per song at most
+                            last = f;
+                            SetState(path, new AnalysisState(AnalysisPhase.Running, f));
+                        });
                         _arrived.Enqueue((path, Summarise(a)));
+                        SetState(path, default);
                     }
                     catch (OperationCanceledException)
                     {
+                        SetState(path, default);
                         break;
                     }
                     catch (Exception ex)
                     {
                         Diagnostics.Log($"Couldn't analyse {path}", ex); // a damaged file is skipped
+                        SetState(path, new AnalysisState(AnalysisPhase.Failed));
                     }
                     Interlocked.Increment(ref _done);
                 }
@@ -142,6 +173,8 @@ public sealed class AnalysisService : ObservableObject
 
     public void Cancel()
     {
+        foreach (var (path, state) in _states)
+            if (state.Phase is AnalysisPhase.Queued or AnalysisPhase.Running) SetState(path, default);
         _cts?.Cancel();
         _cts = null;
         if (IsRunning) Finish();
@@ -165,6 +198,13 @@ public sealed class AnalysisService : ObservableObject
             batch[item.Path] = item.Summary;
         }
         if (batch.Count > 0) Analysed?.Invoke(this, batch);
+        if (!_stateChanges.IsEmpty)
+        {
+            var changes = new Dictionary<string, AnalysisState>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in _stateChanges.Keys)
+                if (_stateChanges.TryRemove(key, out var st)) changes[key] = st;
+            StatesChanged?.Invoke(this, changes);
+        }
         RaiseProgress();
     }
 
@@ -175,5 +215,5 @@ public sealed class AnalysisService : ObservableObject
     }
 
     private static AnalysisSummary Summarise(TrackAnalysis a) =>
-        new(a.Tempo is { IsConfident: true } t ? t.Bpm : null, a.Key?.Name, a.Key?.Camelot, a.Preview);
+        new(a.Tempo?.Bpm, a.Key?.Name, a.Key?.Camelot, a.Preview, a.Tempo is { IsConfident: false });
 }

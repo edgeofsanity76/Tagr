@@ -197,6 +197,7 @@
                         <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star1_5, Mode=OneWay}" />
                         <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px120, Mode=OneWay}" />
                         <ColumnDefinition Width="4*" />
+                        <ColumnDefinition Width="140" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="1" Text="Title" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                     <Button Grid.Column="2" Style="{StaticResource HeadingButton}" Tag="Artist" Click="GroupHeading_Click">Artist</Button>
@@ -205,6 +206,7 @@
                     <Button Grid.Column="5" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Genre" Click="GroupHeading_Click">Genre</Button>
                     <Button Grid.Column="6" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Status" Click="GroupHeading_Click">Status</Button>
                     <TextBlock Grid.Column="7" Text="Suggested match" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                    <TextBlock Grid.Column="8" Text="Analysis" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                 </Grid>
 
                 <ListView x:Name="Results" Grid.Row="1" Padding="0,4,0,4" SelectionMode="Extended" PreviewKeyDown="Results_PreviewKeyDown">
@@ -230,6 +232,7 @@
                                     <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star1_5, Mode=OneWay}" />
                                     <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px120, Mode=OneWay}" />
                                     <ColumnDefinition Width="4*" />
+                                    <ColumnDefinition Width="140" />
                                 </Grid.ColumnDefinitions>
                                 <CheckBox MinWidth="0" VerticalAlignment="Top"
                                           IsChecked="{x:Bind IsAccepted, Mode=TwoWay}"
@@ -275,6 +278,14 @@
                                     <TextBlock Text="{x:Bind ChangesSummary, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
                                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Opacity="0.8"
                                                ToolTipService.ToolTip="{x:Bind ChangesText, Mode=OneWay}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="8" Spacing="2" VerticalAlignment="Top" Margin="12,4,0,0">
+                                    <Grid Width="120" Height="24" HorizontalAlignment="Left">
+                                        <Image Source="{x:Bind Waveform, Mode=OneWay}" Stretch="Fill" />
+                                        <ProgressBar Value="{x:Bind StateProgress, Mode=OneWay}" Visibility="{x:Bind IsAnalysing, Mode=OneWay}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Bind StateText, Mode=OneWay}" Visibility="{x:Bind ShowStateText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" Text="{x:Bind BpmKeyText, Mode=OneWay}" />
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>

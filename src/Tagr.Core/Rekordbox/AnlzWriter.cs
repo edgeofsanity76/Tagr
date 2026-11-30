@@ -21,7 +21,7 @@ public static class AnlzWriter
             Path(devicePath),
             Section("PVBR", Be32(0), analysis.SeekIndex.SelectMany(Be32).ToArray()),
         };
-        if (analysis.Tempo is { IsConfident: true } tempo) sections.Add(BeatGrid(tempo, analysis.Duration.TotalSeconds));
+        if (analysis.Tempo is { IsUsable: true } tempo) sections.Add(BeatGrid(tempo, analysis.Duration.TotalSeconds));
         sections.Add(Section("PWAV", [.. Be32((uint)analysis.Preview.Length), .. Be32(0x0001_0000)], analysis.Preview));
         sections.Add(Section("PWV2", [.. Be32((uint)analysis.TinyPreview.Length), .. Be32(0x0001_0000)], analysis.TinyPreview));
         sections.Add(CueList(hotCues: true));

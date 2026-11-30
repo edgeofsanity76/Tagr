@@ -11,14 +11,14 @@ public sealed class AnalysisCache(string? folder = null)
     public string Folder { get; } = folder ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tagr", "analysis");
 
-    public TrackAnalysis GetOrAnalyze(string audioPath, CancellationToken cancellationToken = default)
+    public TrackAnalysis GetOrAnalyze(string audioPath, CancellationToken cancellationToken = default, Action<double>? progress = null)
     {
         var info = new FileInfo(audioPath);
         var key = Key(info);
         var file = Path.Combine(Folder, key + ".bin");
         if (TryRead(file) is { } cached) return cached;
 
-        var analysis = TrackAnalyzer.Analyze(audioPath, cancellationToken);
+        var analysis = TrackAnalyzer.Analyze(audioPath, cancellationToken, progress);
         try
         {
             Directory.CreateDirectory(Folder);

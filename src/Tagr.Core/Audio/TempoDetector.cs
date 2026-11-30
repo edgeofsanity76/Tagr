@@ -9,6 +9,9 @@ public sealed record TempoResult(double Bpm, double FirstBeatSeconds, int Downbe
 {
     public bool IsConfident => Confidence >= TempoDetector.MinConfidence;
 
+    /// <summary>Good enough for a beatgrid on the player, though the tempo may be shown as approximate.</summary>
+    public bool IsUsable => Confidence >= TempoDetector.MinUsableConfidence;
+
     /// <summary>How clearly the chosen tempo beats its 4/3, 3/4, 3/2 and 2/3 rivals (1 = tied).</summary>
     public double Margin { get; init; }
 
@@ -30,6 +33,9 @@ public static class TempoDetector
 
     /// <summary>Below this the beat is too unclear to trust, and no grid is written (equals a rival margin of 1.25).</summary>
     public const double MinConfidence = 0.5;
+
+    /// <summary>Below <see cref="MinConfidence"/> but still the best estimate: used for a beatgrid, shown as "~".</summary>
+    public const double MinUsableConfidence = 0.25;
 
     public static TempoResult? Detect(float[] onset, double rate, float[]? bass = null)
     {

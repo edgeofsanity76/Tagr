@@ -175,6 +175,13 @@ public sealed class LibraryViewModel : ObservableObject
                     if (_byPath.TryGetValue(path, out var row)) row.Analysis = summary;
                 App.Playlists.ApplyAnalysis(results);
                 App.ManualPlaylists.ApplyAnalysis(results);
+                App.Review.ApplyAnalysis(results);
+            };
+            service.StatesChanged += (_, states) =>
+            {
+                foreach (var (path, state) in states)
+                    if (_byPath.TryGetValue(path, out var row)) row.State = state;
+                App.Review.ApplyStates(states);
             };
             _listening = true;
         }
@@ -188,7 +195,11 @@ public sealed class LibraryViewModel : ObservableObject
         foreach (var row in _all)
         {
             _byPath[row.File.Path] = row;
-            if (_listening) row.Analysis = App.AnalysisService.Get(row.File.Path);
+            if (_listening)
+            {
+                row.Analysis = App.AnalysisService.Get(row.File.Path);
+                row.State = App.AnalysisService.GetState(row.File.Path);
+            }
         }
         IssueCount = _all.Count(r => r.HasIssues);
         OnPropertyChanged(nameof(TotalText));
