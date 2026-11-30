@@ -70,8 +70,26 @@ public sealed class PlaylistsViewModel : ObservableObject
             FromYear = theme.FromYear ?? double.NaN;
             ToYear = theme.ToYear ?? double.NaN;
             PlaylistName = $"{theme.Name} {DateTime.Now:yyyy-MM-dd}";
+            Strictness = theme.DefaultStrictness * 100;
         }
     }
+
+    private double _strictness = 50;
+
+    /// <summary>0 (loose: mix in other popular songs) to 100 (strict: only songs that fit the theme).</summary>
+    public double Strictness
+    {
+        get => _strictness;
+        set { if (SetProperty(ref _strictness, Math.Clamp(value, 0, 100))) OnPropertyChanged(nameof(StrictnessHint)); }
+    }
+
+    public string StrictnessHint => _strictness switch
+    {
+        >= 95 => "Strict: only songs that fit the theme.",
+        >= 70 => "Mostly the theme, with a few other songs when needed.",
+        >= 35 => "A mix: theme songs first, other popular songs fill in.",
+        _ => "Loose: the theme is a light touch; any popular song can play.",
+    };
 
     public int CrowdIndex
     {
@@ -129,6 +147,11 @@ public sealed class PlaylistsViewModel : ObservableObject
     /// <summary>Creates a playlist. <paramref name="reshuffle"/> picks a different mix from the same settings.</summary>
     public async Task CreateAsync(bool reshuffle)
     {
+        if (App.Library.IsScanning)
+        {
+            StatusText = "Waiting for the library scan to finish…";
+            await App.Library.WaitForScanAsync();
+        }
         var library = App.Library.AllTracks;
         if (library.Count == 0)
         {
@@ -149,6 +172,7 @@ public sealed class PlaylistsViewModel : ObservableObject
         var request = new PlaylistRequest(theme, crowd, TimeSpan.FromHours(Hours), _seed, AvoidExplicit)
         {
             LibraryRoots = App.Settings.LibraryFolders,
+            Strictness = Strictness / 100,
         };
 
         _cts = new CancellationTokenSource();
@@ -179,8 +203,8 @@ public sealed class PlaylistsViewModel : ObservableObject
                     ? $"No songs in your library fit \"{theme.Name}\". Try other words, genres or years, or add a folder with suitable music."
                     : "No songs fit in that play time. Try a longer time."
                 : playlist.Total < request.Target - TimeSpan.FromMinutes(5)
-                    ? $"Only {playlist.Candidates:N0} songs in your library fit, so this is shorter than {Format(request.Target)}. Loosen the words, genres or years for more."
-                    : $"Picked from {playlist.Candidates:N0} suitable songs" +
+                    ? $"Only {playlist.ThemeMatches:N0} songs in your library fit, so this is shorter than {Format(request.Target)}. Lower the strictness, or loosen the words, genres or years, for more."
+                    : $"Picked from {playlist.Candidates:N0} songs ({playlist.ThemeMatches:N0} fit the theme; {playlist.Tracks.Count(t => t.FitsTheme):N0} of the {playlist.Tracks.Count:N0} chosen do)" +
                       (popularity is null ? "." : ", most popular first.") +
                       (AvoidExplicit && popularity is null ? " Explicit songs can only be left out with online popularity on." : "");
         }
@@ -217,6 +241,128 @@ public sealed class PlaylistsViewModel : ObservableObject
     }
 
     public void ReportSaved(string path) => StatusText = $"Saved {System.IO.Path.GetFileName(path)}.";
+
+    // ---- Saved playlists ----
+
+    private readonly PlaylistStore _store = new();
+
+    /// <summary>Playlists saved in Tagr, newest first.</summary>
+    public IReadOnlyList<SavedPlaylist> SavedPlaylists => _store.List();
+
+    /// <summary>Saves the current playlist under its name (replacing a saved one with the same name).</summary>
+    public void SaveCurrent()
+    {
+        if (Rows.Count == 0) return;
+        try
+        {
+            _store.Save(PlaylistName, Rows.Select(r => r.Track));
+            StatusText = $"Saved \"{PlaylistStore.SafeName(PlaylistName)}\" ({Rows.Count:N0} songs). Reopen it from My playlists.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't save the playlist: {ex.Message}";
+        }
+        OnPropertyChanged(nameof(SavedPlaylists));
+    }
+
+    public bool IsSaved(string name) => _store.Exists(name);
+
+    /// <summary>Opens a saved playlist or any M3U file, replacing the current playlist (or adding to it).</summary>
+    public async Task OpenAsync(string path, string name, bool addToCurrent)
+    {
+        IReadOnlyList<string> paths;
+        try
+        {
+            paths = PlaylistReader.ReadM3u(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't open {System.IO.Path.GetFileName(path)}: {ex.Message}";
+            return;
+        }
+
+        var library = App.Library.AllTracks;
+        var tracks = await Task.Run(() => PlaylistTracks.Resolve(paths, library));
+        var year = DateTime.Now.Year;
+        var loaded = tracks.Select(t => new RankedTrack(t, 0, $"From \"{name}\"", PlaylistBuilder.OriginalYear(t, App.Settings.LibraryFolders, year))).ToList();
+        var missing = paths.Count - tracks.Count;
+
+        if (addToCurrent)
+        {
+            var before = Rows.Count;
+            var combined = PlaylistTracks.Combine([Rows.Select(r => r.Track), loaded], r => r.Track);
+            Rows.Clear();
+            foreach (var t in combined) Rows.Add(new PlaylistRow(t));
+            StatusText = $"Added {Rows.Count - before:N0} songs from \"{name}\"" +
+                         (loaded.Count - (Rows.Count - before) > 0 ? $" ({loaded.Count - (Rows.Count - before):N0} were already in the playlist)" : "") +
+                         (missing > 0 ? $"; {missing:N0} couldn't be found" : "") + ".";
+        }
+        else
+        {
+            Rows.Clear();
+            foreach (var t in loaded) Rows.Add(new PlaylistRow(t));
+            PlaylistName = name;
+            StatusText = $"Opened \"{name}\" ({Rows.Count:N0} songs)" + (missing > 0 ? $"; {missing:N0} couldn't be found." : ".");
+        }
+    }
+
+    public void RenameSaved(string oldName, string newName)
+    {
+        try
+        {
+            _store.Rename(oldName, newName);
+            if (string.Equals(PlaylistName, oldName, StringComparison.Ordinal)) PlaylistName = newName;
+            StatusText = $"Renamed \"{oldName}\" to \"{PlaylistStore.SafeName(newName)}\".";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't rename: {ex.Message}";
+        }
+        OnPropertyChanged(nameof(SavedPlaylists));
+    }
+
+    public void DeleteSaved(string name)
+    {
+        try
+        {
+            _store.Delete(name);
+            StatusText = $"Deleted the saved playlist \"{name}\". Songs on disk are not touched.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't delete: {ex.Message}";
+        }
+        OnPropertyChanged(nameof(SavedPlaylists));
+    }
+
+    /// <summary>Copies the songs into a folder named after the playlist under <paramref name="root"/> (no rekordbox data).</summary>
+    public async Task ExportToFolderAsync(string root)
+    {
+        if (Rows.Count == 0) return;
+        _cts = new CancellationTokenSource();
+        IsBusy = true;
+        try
+        {
+            var tracks = Rows.Select(r => r.Track).ToList();
+            var progress = new Progress<(int Done, int Total)>(p => StatusText = $"Copying songs… {p.Done:N0} of {p.Total:N0}");
+            var result = await Task.Run(() => FolderExport.ExportAsync(root, PlaylistName, tracks, progress, _cts.Token));
+            StatusText = $"Copied to {result.Folder}: {result.Songs:N0} songs ({result.Copied:N0} copied, the rest were already there), with a playlist file inside.";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Copy stopped.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't copy to {root}: {ex.Message}";
+        }
+        finally
+        {
+            _cts.Dispose();
+            _cts = null;
+            IsBusy = false;
+        }
+    }
 
     /// <summary>Total size of the playlist's files, for the confirmation before exporting.</summary>
     public long TotalBytes => Rows.Sum(r => { try { return new FileInfo(r.Path).Length; } catch (IOException) { return 0L; } });

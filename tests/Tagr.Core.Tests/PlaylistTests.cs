@@ -61,6 +61,37 @@ public class PlaylistTests
     }
 
     [Fact]
+    public void Strict_theme_uses_only_fitting_songs_and_a_loose_one_mixes_others_in()
+    {
+        var library = Library(100); // pop songs with no Christmas words
+        library.Add(Song("Wham!", "Last Christmas", 1984));
+        library.Add(Song("Mariah Carey", "All I Want for Christmas Is You", 1994));
+        var christmas = Theme("Christmas");
+        var target = TimeSpan.FromHours(2);
+
+        var strict = PlaylistBuilder.Build(library, new PlaylistRequest(christmas, Everyone, target) { Strictness = 1 });
+        var loose = PlaylistBuilder.Build(library, new PlaylistRequest(christmas, Everyone, target) { Strictness = 0.3 });
+
+        Assert.Equal(2, strict.Tracks.Count);
+        Assert.Equal(2, loose.ThemeMatches);
+        Assert.True(loose.Tracks.Count > 20, "a loose theme fills the time with other songs");
+        Assert.Contains(loose.Tracks.Take(6), t => t.Title.Contains("Christmas")); // fitting songs still come first
+        Assert.All(loose.Tracks.Where(t => !t.FitsTheme), t => Assert.StartsWith("Outside the theme", t.Reason));
+    }
+
+    [Fact]
+    public void Loose_decade_night_lets_in_nearby_years()
+    {
+        var eighties = Theme("80s night");
+        var strict = PlaylistBuilder.Rank(Library(200), new PlaylistRequest(eighties, Everyone, TimeSpan.FromHours(2)));
+        var loose = PlaylistBuilder.Rank(Library(200), new PlaylistRequest(eighties, Everyone, TimeSpan.FromHours(2)) { Strictness = 0.2 });
+
+        Assert.All(strict, r => Assert.InRange((int)r.Track.Current.Year!.Value, 1980, 1989));
+        Assert.Contains(loose, r => r.Track.Current.Year == 1991);
+        Assert.True(loose.First(r => r.Track.Current.Year == 1991).Score < loose.First(r => r.Track.Current.Year == 1985).Score);
+    }
+
+    [Fact]
     public void Christmas_songs_are_kept_out_of_a_birthday_party()
     {
         var library = Library(100);

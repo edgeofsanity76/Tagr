@@ -140,6 +140,12 @@ public sealed class LibraryViewModel : ObservableObject
 
     public void Cancel() => _cts?.Cancel();
 
+    /// <summary>Waits until a scan in progress (such as the one at start-up) has finished.</summary>
+    public async Task WaitForScanAsync()
+    {
+        while (IsScanning) await Task.Delay(100);
+    }
+
     public void SetFilter(string text)
     {
         _filter = text.Trim();

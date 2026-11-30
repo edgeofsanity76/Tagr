@@ -350,6 +350,11 @@ public sealed class ReviewViewModel : ObservableObject
 
     public async Task MatchAsync()
     {
+        if (App.Library.IsScanning)
+        {
+            StatusText = "Waiting for the library scan to finish…";
+            await App.Library.WaitForScanAsync();
+        }
         var (inLibrary, scopeName) = await TracksInScopeAsync();
         var tracks = inLibrary
             .Where(t => !t.HasError && (!OnlyIncomplete || t.Current.MissingFields().Count > 0))

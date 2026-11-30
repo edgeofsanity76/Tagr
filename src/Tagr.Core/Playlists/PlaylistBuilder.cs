@@ -16,10 +16,18 @@ public sealed record PlaylistRequest(
 
     /// <summary>The library folders. Years in their names are ignored (they describe the whole collection, not a song).</summary>
     public IReadOnlyList<string> LibraryRoots { get; init; } = [];
+
+    /// <summary>
+    /// How strictly the theme is applied, 0 to 1. At 1 only songs that fit the theme (its words, genres or years) are
+    /// used. Lower values let other songs in as well, scored down less the looser it is. Null uses the theme's default.
+    /// </summary>
+    public double? Strictness { get; init; }
+
+    public double EffectiveStrictness => Math.Clamp(Strictness ?? Theme.DefaultStrictness, 0, 1);
 }
 
 /// <summary>A library track with how well it suits the request and why.</summary>
-public sealed record RankedTrack(TrackFile Track, double Score, string Reason, int? Year = null)
+public sealed record RankedTrack(TrackFile Track, double Score, string Reason, int? Year = null, bool FitsTheme = true)
 {
     public string Artist => Track.Current.Artist ?? Track.ParsedName.Artist ?? "Unknown artist";
     public string Title => Track.Current.Title ?? Track.ParsedName.Title;
@@ -32,6 +40,9 @@ public sealed record Playlist(IReadOnlyList<RankedTrack> Tracks, TimeSpan Target
 
     /// <summary>How many suitable songs the library had to choose from.</summary>
     public int Candidates { get; init; }
+
+    /// <summary>How many of those fit the theme itself (the rest are let in by a looser strictness).</summary>
+    public int ThemeMatches { get; init; }
 }
 
 /// <summary>Picks songs from the library for a theme, a crowd and a length.</summary>
@@ -61,6 +72,8 @@ public static partial class PlaylistBuilder
         var keywords = Matcher(theme.Keywords);
         var avoid = Matcher(theme.Avoid);
         var (eraFrom, eraTo) = request.Crowd.Window(request.Year);
+        var strictness = request.EffectiveStrictness;
+        var onlyMatches = strictness >= 0.95;
 
         var ranked = new List<RankedTrack>();
         foreach (var group in library
@@ -74,31 +87,41 @@ public static partial class PlaylistBuilder
             var text = $"{title} {tags.Album}";
             var year = OriginalYear(track, request.LibraryRoots, request.Year);
 
-            if (avoid?.IsMatch(text) == true) continue;
-            if (!theme.UseCrowdEra && (year is null || year < (theme.FromYear ?? int.MinValue) || year > (theme.ToYear ?? int.MaxValue))) continue;
+            if (avoid?.IsMatch(text) == true) continue; // avoided words always rule a song out
 
             var pop = popularity?.GetValueOrDefault(group.Key);
             if (request.AvoidExplicit && pop?.Explicit == true) continue;
 
             // Theme: a keyword in the title counts most, in the album name a little less.
             var keywordFit = keywords is null ? 0 : keywords.IsMatch(title) ? 1 : keywords.IsMatch(tags.Album ?? "") ? 0.7 : 0;
-            if (theme.KeywordsRequired && keywordFit == 0) continue;
             var genreFit = GenreFit(tags.Genre, theme.Genres);
             var themeFit = theme.Genres.Count == 0
                 ? (keywords is null ? 0.5 : keywordFit)
                 : Math.Min(1, 0.7 * genreFit + 0.6 * keywordFit);
 
-            // Era: songs from the crowd's nostalgia window, fading out over a few years either side.
-            var eraFit = !theme.UseCrowdEra || request.Crowd.IsEveryone ? 1
+            // Does the song fit the theme itself? Its years (for themes like "80s night") and its words or genres.
+            var inThemeYears = theme.UseCrowdEra
+                || (year is not null && year >= (theme.FromYear ?? int.MinValue) && year <= (theme.ToYear ?? int.MaxValue));
+            var hasWordsOrGenres = theme.Keywords.Count > 0 || theme.Genres.Count > 0;
+            var wordsOrGenresFit = !hasWordsOrGenres || keywordFit > 0 || genreFit >= 1;
+            var fits = inThemeYears && (theme.KeywordsRequired ? keywordFit > 0 : wordsOrGenresFit);
+            if (!fits && onlyMatches) continue;
+
+            // Era: the theme's own years if it has them (fading out either side when the theme is loose),
+            // otherwise the crowd's nostalgia window.
+            var eraFit = !theme.UseCrowdEra
+                ? (year is null ? 0.2 : Fade(year.Value, theme.FromYear ?? int.MinValue, theme.ToYear ?? int.MaxValue, 3.0))
+                : request.Crowd.IsEveryone ? 1
                 : year is null ? 0.35
-                : year < eraFrom ? Math.Exp(-(eraFrom - year.Value) / 4.0)
-                : year > eraTo ? Math.Exp(-(year.Value - eraTo) / 4.0)
-                : 1;
+                : Fade(year.Value, eraFrom, eraTo, 4.0);
 
             var popFit = pop?.Score ?? 0.5; // unknown: neither helps nor hurts
             var score = 0.40 * themeFit + 0.35 * eraFit + 0.25 * popFit;
+            if (!fits) score *= 1 - strictness; // the looser the theme, the more other songs get mixed in
 
-            ranked.Add(new RankedTrack(track, score, Reason(keywordFit, genreFit, tags.Genre, year, eraFit, theme, request.Crowd, pop), year));
+            var reason = Reason(keywordFit, genreFit, tags.Genre, year, eraFit, theme, request.Crowd, pop);
+            if (!fits) reason = "Outside the theme · " + reason;
+            ranked.Add(new RankedTrack(track, score, reason, year, fits));
         }
 
         return ranked.OrderByDescending(r => r.Score).ToList();
@@ -132,7 +155,7 @@ public static partial class PlaylistBuilder
             total += r.Duration;
         }
 
-        return new Playlist(SpreadArtists(chosen), request.Target) { Candidates = ranked.Count };
+        return new Playlist(SpreadArtists(chosen), request.Target) { Candidates = ranked.Count, ThemeMatches = ranked.Count(r => r.FitsTheme) };
     }
 
     /// <summary>Reorders songs so the same artist never plays twice in a row, keeping the order otherwise.</summary>
@@ -152,6 +175,10 @@ public static partial class PlaylistBuilder
     }
 
     private static string ArtistKey(RankedTrack t) => MatchScorer.Normalize(t.Artist);
+
+    /// <summary>1 inside the range, fading out over a few years either side.</summary>
+    private static double Fade(int year, int from, int to, double years) =>
+        year < from ? Math.Exp(-(from - year) / years) : year > to ? Math.Exp(-(year - to) / years) : 1;
 
     [GeneratedRegex(@"(?<![\d-])(19[5-9]\d|20\d\d)(?![\d-])")]
     private static partial Regex YearInName();
