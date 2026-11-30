@@ -1,0 +1,173 @@
+using System.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Tagr.App.ViewModels;
+using Tagr.Core.Playlists;
+
+namespace Tagr.App.Views;
+
+/// <summary>Playlist commands shared by the Smart playlist and Playlists pages: play, saved playlists, save and export.</summary>
+internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot> root)
+{
+    public void PlayFrom(int start)
+    {
+        if (start < 0 || vm.Rows.Count == 0) return;
+        App.Player.Play(vm.Rows.Select(r => PlayerItem.From(r.Track.Track)).ToList(), start);
+    }
+
+    /// <summary>Fills the Open menu: files, then each saved playlist with Open / Add / Play / Rename / Delete.</summary>
+    public void FillOpenMenu(MenuFlyout menu)
+    {
+        var items = menu.Items;
+        items.Clear();
+        items.Add(Item("Open file…", "", async (_, _) => await OpenFileAsync(addToCurrent: false)));
+        items.Add(Item("Add file…", "", async (_, _) => await OpenFileAsync(addToCurrent: true), vm.HasPlaylist));
+        items.Add(Item("Play file…", "", async (_, _) => { if (await PickFileAsync() is { } p) await PlayFileAsync(p); }));
+
+        var saved = vm.SavedPlaylists;
+        if (saved.Count > 0) items.Add(new MenuFlyoutSeparator());
+        foreach (var p in saved)
+        {
+            var sub = new MenuFlyoutSubItem { Text = $"{p.Name} ({p.Songs:N0})" };
+            sub.Items.Add(Item("Open", "", async (_, _) => await vm.OpenAsync(p.Path, p.Name, addToCurrent: false)));
+            sub.Items.Add(Item("Add", "", async (_, _) => await vm.OpenAsync(p.Path, p.Name, addToCurrent: true), vm.HasPlaylist));
+            sub.Items.Add(Item("Play", "", async (_, _) => await PlayFileAsync(p.Path)));
+            sub.Items.Add(new MenuFlyoutSeparator());
+            sub.Items.Add(Item("Rename…", "", async (_, _) => await RenameAsync(p.Name)));
+            sub.Items.Add(Item("Delete…", "", async (_, _) => await DeleteAsync(p.Name)));
+            items.Add(sub);
+        }
+    }
+
+    public async Task SaveAsync()
+    {
+        if (vm.IsSaved(vm.PlaylistName) && !await ConfirmAsync("Replace playlist?", $"Replace \"{vm.SafeName}\"?", "Replace")) return;
+        vm.SaveCurrent();
+    }
+
+    public async Task RenameAsync(string name)
+    {
+        var box = new TextBox { Text = name, SelectionStart = 0, SelectionLength = name.Length };
+        var dialog = new ContentDialog
+        {
+            Title = "Rename",
+            Content = box,
+            PrimaryButtonText = "Rename",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = root(),
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(box.Text)) return;
+        var newName = box.Text.Trim();
+        if (vm.IsSaved(newName) && !string.Equals(newName, name, StringComparison.Ordinal))
+        {
+            await ConfirmAsync("Name in use", $"\"{newName}\" already exists.", null);
+            return;
+        }
+        vm.RenameSaved(name, newName);
+    }
+
+    public async Task DeleteAsync(string name)
+    {
+        if (await ConfirmAsync("Delete playlist?", $"Delete \"{name}\"? Songs are not deleted.", "Delete"))
+            vm.DeleteSaved(name);
+    }
+
+    public async Task ExportFolderAsync()
+    {
+        var target = await FolderPickerHelper.PickAsync();
+        if (target is null) return;
+        var folder = Path.Combine(target, PlaylistStore.SafeName(vm.PlaylistName));
+        if (await ConfirmAsync("Copy to folder", $"{vm.Rows.Count:N0} songs, {Megabytes()} MB\n{folder}", "Copy"))
+            await vm.ExportToFolderAsync(target);
+    }
+
+    public async Task ExportUsbAsync()
+    {
+        var drive = await FolderPickerHelper.PickAsync();
+        if (drive is null) return;
+        var existing = File.Exists(Path.Combine(drive, "PIONEER", "rekordbox", "export.pdb"));
+        var text = $"{vm.Rows.Count:N0} songs, {Megabytes()} MB\n{drive}" +
+                   (existing ? "\n\nThe Rekordbox library on this drive will be replaced." : "");
+        if (await ConfirmAsync("Export to Rekordbox USB", text, existing ? "Replace" : "Export"))
+            await vm.ExportToUsbAsync(drive);
+    }
+
+    public async Task SaveM3uAsync()
+    {
+        // .m3u8 is UTF-8, so names with accents survive.
+        if (await SavePickerHelper.PickAsync(vm.SafeName, "M3U playlist", ".m3u8", ".m3u") is { } path)
+            await WriteAsync(path, vm.ToM3u());
+    }
+
+    public async Task SaveRekordboxXmlAsync()
+    {
+        if (await SavePickerHelper.PickAsync(vm.SafeName, "Rekordbox XML", ".xml") is { } path)
+            await WriteAsync(path, vm.ToRekordboxXml());
+    }
+
+    public async Task PlayFileAsync(string path)
+    {
+        var known = App.Library.AllTracks.GroupBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var items = await Task.Run(() => PlaylistReader.ReadM3u(path)
+            .Where(File.Exists)
+            .Select(p => known.TryGetValue(p, out var t) ? PlayerItem.From(t) : new PlayerItem(p, Path.GetFileNameWithoutExtension(p), ""))
+            .ToList());
+        if (items.Count == 0)
+        {
+            await ConfirmAsync("Nothing to play", "None of the songs were found.", null);
+            return;
+        }
+        App.Player.Play(items);
+    }
+
+    public async Task<bool> ConfirmAsync(string title, string text, string? confirm)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = confirm ?? "",
+            CloseButtonText = confirm is null ? "OK" : "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = root(),
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    private async Task OpenFileAsync(bool addToCurrent)
+    {
+        if (await PickFileAsync() is { } path) await vm.OpenAsync(path, Path.GetFileNameWithoutExtension(path), addToCurrent);
+    }
+
+    private static async Task<string?> PickFileAsync()
+    {
+        var picker = new Windows.Storage.Pickers.FileOpenPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.MusicLibrary };
+        picker.FileTypeFilter.Add(".m3u8");
+        picker.FileTypeFilter.Add(".m3u");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
+    private async Task WriteAsync(string path, string text)
+    {
+        try
+        {
+            await File.WriteAllTextAsync(path, text, new UTF8Encoding(false));
+            vm.ReportSaved(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await ConfirmAsync("Couldn't save", ex.Message, null);
+        }
+    }
+
+    private string Megabytes() => (vm.TotalBytes / (1024.0 * 1024.0)).ToString("N0");
+
+    private static MenuFlyoutItem Item(string text, string glyph, RoutedEventHandler click, bool enabled = true)
+    {
+        var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph }, IsEnabled = enabled };
+        item.Click += click;
+        return item;
+    }
+}

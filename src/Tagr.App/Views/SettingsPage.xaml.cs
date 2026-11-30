@@ -13,14 +13,13 @@ public sealed partial class SettingsPage : Page
 
         var providers = App.Providers.All;
         foreach (var p in providers)
-            ProviderButtons.Items.Add(p.Id == Core.Providers.ProviderRegistry.DefaultProviderId ? $"{p.DisplayName} (recommended)" : p.DisplayName);
+            ProviderButtons.Items.Add(p.DisplayName);
 
         var current = App.Providers.Get(App.Settings.ProviderId);
         ProviderButtons.SelectedIndex = providers.ToList().IndexOf(current);
-        ProviderDescription.Text = current.Description;
 
-        WriteModeButtons.SelectedIndex = App.Settings.WriteMode == WriteMode.Overwrite ? 1 : 0;
         ParallelismBox.Value = App.Settings.MaxParallelism;
+        AnalysisButtons.SelectedIndex = (int)App.Settings.AnalysisPriority;
 
         _loaded = true;
     }
@@ -29,16 +28,16 @@ public sealed partial class SettingsPage : Page
     {
         if (!_loaded || ProviderButtons.SelectedIndex < 0) return;
         var provider = App.Providers.All[ProviderButtons.SelectedIndex];
-        ProviderDescription.Text = provider.Description;
         App.Settings.ProviderId = provider.Id;
         App.SaveSettings();
     }
 
-    private void WriteMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void Analysis_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_loaded || WriteModeButtons.SelectedIndex < 0) return;
-        App.Settings.WriteMode = WriteModeButtons.SelectedIndex == 1 ? WriteMode.Overwrite : WriteMode.FillIn;
+        if (!_loaded || AnalysisButtons.SelectedIndex < 0) return;
+        App.Settings.AnalysisPriority = (Core.Settings.AnalysisPriority)AnalysisButtons.SelectedIndex;
         App.SaveSettings();
+        App.AnalysisService.Restart(); // apply the new priority to work in progress
     }
 
     private void Parallelism_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)

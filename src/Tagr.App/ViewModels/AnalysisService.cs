@@ -37,13 +37,29 @@ public sealed class AnalysisService : ObservableObject
 
     public double Progress => _total == 0 ? 0 : 100.0 * _done / _total;
 
-    public string StatusText => IsRunning ? $"Analysing beats, keys and waveforms… {_done:N0} of {_total:N0}" : "";
+    public string StatusText => IsRunning ? $"Analysing {_done:N0} of {_total:N0}" : CanResume ? "Analysis stopped" : "";
+
+    /// <summary>Stopped part-way: some songs still to do.</summary>
+    public bool CanResume => !IsRunning && _requested.Any(p => !_results.ContainsKey(p));
+
+    private IReadOnlyList<string> _requested = [];
+
+    /// <summary>Stops analysis; <see cref="Resume"/> carries on later (finished songs are kept).</summary>
+    public void Stop() { Cancel(); RaiseState(); }
+
+    public void Resume() => Start(_requested);
+
+    /// <summary>Applies a changed priority setting to analysis in progress.</summary>
+    public void Restart() { if (IsRunning) Start(_requested); }
+
+    private void RaiseState() { OnPropertyChanged(nameof(CanResume)); OnPropertyChanged(nameof(StatusText)); }
 
     public AnalysisSummary? Get(string path) => _results.GetValueOrDefault(path);
 
     /// <summary>Analyses these songs in the background (songs already done are skipped), replacing any run in progress.</summary>
     public void Start(IReadOnlyList<string> paths)
     {
+        _requested = paths;
         Cancel();
         var todo = paths.Where(p => !_results.ContainsKey(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (todo.Count == 0) return;
@@ -56,7 +72,14 @@ public sealed class AnalysisService : ObservableObject
         _flush.Start();
         RaiseProgress();
 
-        var workers = Math.Clamp(App.Settings.MaxParallelism, 1, Environment.ProcessorCount);
+        // Analysis priority setting: fewer threads at lower priority keep CPU load down.
+        var cores = Environment.ProcessorCount;
+        var (workers, priority) = App.Settings.AnalysisPriority switch
+        {
+            Tagr.Core.Settings.AnalysisPriority.High => (Math.Clamp(App.Settings.MaxParallelism, 1, cores), ThreadPriority.Normal),
+            Tagr.Core.Settings.AnalysisPriority.Normal => (Math.Max(1, cores / 2), ThreadPriority.BelowNormal),
+            _ => (Math.Max(1, cores / 4), ThreadPriority.Lowest),
+        };
         var remaining = workers;
         for (var w = 0; w < workers; w++)
         {
@@ -84,11 +107,22 @@ public sealed class AnalysisService : ObservableObject
             })
             {
                 IsBackground = true,
-                Priority = ThreadPriority.BelowNormal, // keep the app responsive while it works
+                Priority = priority,
                 Name = $"Tagr analysis {w + 1}",
             };
             thread.Start();
         }
+    }
+
+    /// <summary>Throws away the saved analysis of these songs and analyses them again.</summary>
+    public void Reanalyse(IReadOnlyList<string> paths)
+    {
+        foreach (var p in paths)
+        {
+            _results.TryRemove(p, out _);
+            App.Analysis.Forget(p);
+        }
+        Start(_requested.Concat(paths).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
     }
 
     public void Cancel()
@@ -104,6 +138,7 @@ public sealed class AnalysisService : ObservableObject
         _flush.Stop();
         IsRunning = false;
         RaiseProgress();
+        RaiseState();
     }
 
     private void Flush()

@@ -10,6 +10,7 @@ public sealed partial class ReviewPage : Page
     public ReviewPage()
     {
         InitializeComponent();
+        TrackMenu.Attach(Results, r => (r as MatchRow)?.Track);
         Sections.SelectedItem = Sections.Items[ViewModel.SectionIndex];
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.BrowseForPlaylistRequested += (_, _) => DispatcherQueue.TryEnqueue(async () => await BrowseForPlaylistAsync());

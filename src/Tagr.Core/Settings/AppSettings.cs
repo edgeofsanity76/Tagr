@@ -3,11 +3,16 @@ using Tagr.Core.Providers;
 
 namespace Tagr.Core.Settings;
 
+public enum AnalysisPriority { Low, Normal, High }
+
 public sealed class AppSettings
 {
     public string ProviderId { get; set; } = ProviderRegistry.DefaultProviderId;
 
-    public WriteMode WriteMode { get; set; } = WriteMode.FillIn;
+    public WriteMode WriteMode { get; set; } = WriteMode.Overwrite;
+
+    /// <summary>Write confident matches as soon as the lookup finishes, without Apply.</summary>
+    public bool AutoUpdate { get; set; }
 
     /// <summary>How many files are read or matched at the same time.</summary>
     public int MaxParallelism { get; set; } = Math.Clamp(Environment.ProcessorCount, 2, 16);
@@ -26,4 +31,7 @@ public sealed class AppSettings
 
     /// <summary>Look up only tracks with missing tags. Off by default so every track is checked.</summary>
     public bool LookupOnlyIncomplete { get; set; }
+    
+    /// <summary>How hard background analysis works: fewer threads at lower priority keeps the PC responsive.</summary>
+    public AnalysisPriority AnalysisPriority { get; set; } = AnalysisPriority.Low;
 }

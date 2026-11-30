@@ -169,4 +169,14 @@ public class AnalysisTests
         Assert.Equal(folder, AnlzWriter.FolderFor("/Contents/Blur/Parklife/Song 2.mp3"));
         Assert.NotEqual(folder, AnlzWriter.FolderFor("/Contents/Blur/Parklife/Girls & Boys.mp3"));
     }
+
+    // Folders from a real rekordbox export: players work the folder out from the song's path, so it must match exactly.
+    [Theory]
+    [InlineData("/Contents/t.A.T.u_/Now That's What I Call Music! 54/01. t.A.T.u. - All The Things She Said.mp3", "/PIONEER/USBANLZ/P03B/00002AAD")]
+    [InlineData("/Contents/Justin Timberlake/Now That's What I Call Music! 54/02. Justin Timberlake - Like I Love You.mp3", "/PIONEER/USBANLZ/P004/00009C72")]
+    [InlineData("/Contents/Nelly Feat. Kelly Rowland/Now That's What I Call Music! 54/03. Nelly Feat. Kelly Rowland - Dilemma.mp3", "/PIONEER/USBANLZ/P032/0002A734")]
+    [InlineData("/Contents/Richard X Vs Liberty X/Now That's What I Call Music! 54/04. Richard X Vs Liberty X - Being Nobody.mp3", "/PIONEER/USBANLZ/P079/000166AB")]
+    [InlineData("/Contents/[a]pendics.shuffle/Framed And Defamed/04 B2 - In Charge (Stavöstranos Peep Mix).mp3", "/PIONEER/USBANLZ/P06D/000161C3")]
+    public void Analysis_folder_matches_rekordbox(string path, string expected) =>
+        Assert.Equal(expected, AnlzWriter.FolderFor(path));
 }

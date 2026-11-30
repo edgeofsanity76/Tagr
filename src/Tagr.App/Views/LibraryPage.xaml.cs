@@ -9,12 +9,16 @@ public sealed partial class LibraryPage : Page
     public LibraryPage()
     {
         InitializeComponent();
+        TrackMenu.Attach(Tracks, r => (r as TrackRow)?.File);
     }
 
     public LibraryViewModel ViewModel => App.Library;
 
     /// <summary>Background analysis progress (tempo, key, waveforms).</summary>
     public AnalysisService Analysis => App.AnalysisService;
+    
+    private void StopAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Stop();
+    private void ResumeAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Resume();
 
     private async void AddFolder_Click(object sender, RoutedEventArgs e)
     {

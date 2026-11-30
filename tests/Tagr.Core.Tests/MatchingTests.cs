@@ -31,7 +31,7 @@ public class MatchingTests
     }
 
     [Fact]
-    public void Same_song_with_different_years_needs_a_decision_and_suggests_the_earliest()
+    public void Same_song_with_different_years_picks_the_earliest_release()
     {
         var result = MatchClassifier.Classify(Track, Query,
         [
@@ -39,7 +39,7 @@ public class MatchingTests
             Candidate("Oasis", "Wonderwall", "(What's the Story) Morning Glory?", 1995, "Rock"),
         ]);
 
-        Assert.Equal(MatchStatus.NeedsDecision, result.Status);
+        Assert.Equal(MatchStatus.Confident, result.Status);
         Assert.Equal(1995u, result.Suggested!.Tags.Year);
     }
 
@@ -58,7 +58,7 @@ public class MatchingTests
     }
 
     [Fact]
-    public void Closer_title_beats_an_earlier_year()
+    public void Exact_title_beats_an_earlier_remaster()
     {
         var track = new TrackFile("x.mp3", new TagData { Title = "Wonderwall", Artist = "Oasis" }, new ParsedName(null, "x", null));
         var result = MatchClassifier.Classify(track, track.ToQuery(),
@@ -71,7 +71,7 @@ public class MatchingTests
     }
 
     [Fact]
-    public void Album_already_on_the_file_picks_that_version()
+    public void Earliest_release_wins_over_the_album_on_the_file()
     {
         var track = new TrackFile("x.mp3", new TagData { Title = "Wonderwall", Artist = "Oasis", Album = "Stop the Clocks" }, new ParsedName(null, "x", null));
         var result = MatchClassifier.Classify(track, track.ToQuery(),
@@ -81,7 +81,7 @@ public class MatchingTests
         ]);
 
         Assert.Equal(MatchStatus.Confident, result.Status);
-        Assert.Equal("Stop the Clocks", result.Suggested!.Tags.Album);
+        Assert.Equal("(What's the Story) Morning Glory?", result.Suggested!.Tags.Album);
     }
 
     [Fact]

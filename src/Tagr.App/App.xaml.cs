@@ -54,6 +54,7 @@ public partial class App : Application
             Library.Cancel();
             Review.Cancel();
             Playlists.Cancel();
+            ManualPlaylists.Cancel();
             Http.Dispose();
         }
         catch (Exception ex)
@@ -81,6 +82,8 @@ public partial class App : Application
     public static ReviewViewModel Review { get; } = new();
 
     public static PlaylistsViewModel Playlists { get; } = new();
+
+    public static ManualPlaylistsViewModel ManualPlaylists { get; } = new();
 
     private static AnalysisService? _analysisService;
 

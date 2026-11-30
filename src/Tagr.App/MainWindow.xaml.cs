@@ -33,6 +33,13 @@ public sealed partial class MainWindow : Window
     private void Next_Click(object sender, RoutedEventArgs e) => Player.Next();
     private void Stop_Click(object sender, RoutedEventArgs e) => Player.Stop();
 
+    /// <summary>Switches to a page by its nav tag ("library", "review", "manual", "playlists").</summary>
+    public void ShowPage(string tag)
+    {
+        var item = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag as string == tag);
+        if (item is not null) Nav.SelectedItem = item;
+    }
+
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var page = args.IsSettingsSelected
@@ -41,6 +48,7 @@ public sealed partial class MainWindow : Window
             {
                 "review" => typeof(ReviewPage),
                 "playlists" => typeof(PlaylistsPage),
+                "manual" => typeof(ManualPlaylistsPage),
                 _ => typeof(LibraryPage),
             };
         if (ContentFrame.CurrentSourcePageType != page)

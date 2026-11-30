@@ -104,11 +104,21 @@ public static class AnlzWriter
     }
 
     /// <summary>Where the analysis files go: /PIONEER/USBANLZ/Pxxx/xxxxxxxx/ANLZ0000, from a hash of the song's path.</summary>
+    /// <summary>
+    /// The analysis folder for a song. Players don't read the analysis path from the database: they work it out from the
+    /// song's path on the drive (UTF-16 code units, case kept) with this hash, so the folder has to be exactly this.
+    /// </summary>
     public static string FolderFor(string devicePath)
     {
-        var hash = 2166136261u;
-        foreach (var c in devicePath) { hash ^= c; hash *= 16777619u; }
-        return $"/PIONEER/USBANLZ/P{(hash >> 20) & 0xFFF:X3}/{hash:X8}";
+        var n = 0u;
+        foreach (var unit in devicePath)
+            n = unchecked(((n * 0x5BC9u) + unit) * 0x93B5u + unit);
+        n %= 200003u;
+        var folder = 0u;
+        ReadOnlySpan<int> bits = [0, 2, 6, 7, 9, 13, 16];
+        for (var i = 0; i < bits.Length; i++)
+            folder |= ((n >> bits[i]) & 1u) << i;
+        return $"/PIONEER/USBANLZ/P{folder:X3}/{n:X8}";
     }
 
     private static byte[] Be32(uint value)

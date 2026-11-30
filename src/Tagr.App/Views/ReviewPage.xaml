@@ -46,15 +46,13 @@
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Button Click="Cancel_Click" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">Cancel</Button>
-                <Button Click="Undo_Click" IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}"
-                        ToolTipService.ToolTip="Undo last update: put the files back as they were">
+                <Button Click="Undo_Click" IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE7A7;" FontSize="14" />
                         <TextBlock Text="Undo" />
                     </StackPanel>
                 </Button>
-                <Button Click="Apply_Click" IsEnabled="{x:Bind ViewModel.CanApply, Mode=OneWay}"
-                        ToolTipService.ToolTip="Write the ticked changes to the files (can be undone)">
+                <Button Click="Apply_Click" IsEnabled="{x:Bind ViewModel.CanApply, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE74E;" FontSize="14" />
                         <TextBlock Text="{x:Bind ViewModel.ApplyText, Mode=OneWay}" />
@@ -63,7 +61,7 @@
                 <Button Style="{StaticResource AccentButtonStyle}" Click="Match_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE721;" FontSize="14" />
-                        <TextBlock Text="Look up tracks" />
+                        <TextBlock Text="Look up" />
                     </StackPanel>
                 </Button>
             </StackPanel>
@@ -85,18 +83,14 @@
         <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="16,8,16,8">
             <ctl:WrapPanel HorizontalSpacing="24" VerticalSpacing="4">
                 <ComboBox Header="Tracks from" MinWidth="180" MaxWidth="300"
-                          ToolTipService.ToolTip="The whole library, one folder, or the songs in a playlist (the one on the Playlists tab or an M3U file)"
                           ItemsSource="{x:Bind ViewModel.LibraryOptions, Mode=OneWay}"
                           SelectedIndex="{x:Bind ViewModel.SelectedLibraryIndex, Mode=TwoWay}"
                           IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
                 <ToggleSwitch Grid.Column="1" Header="Look up"
-                              OnContent="Tracks with missing tags" OffContent="All tracks"
-                              IsOn="{x:Bind ViewModel.OnlyIncomplete, Mode=TwoWay}"
-                              ToolTipService.ToolTip="Looking up only tracks with missing tags is much faster on a big library" />
-                <ToggleSwitch Grid.Column="2" Header="Existing tags"
-                              OffContent="Keep (fill in blanks only)" OnContent="Replace with match (keeps album)"
-                              IsOn="{x:Bind ViewModel.IsOverwrite, Mode=TwoWay}"
-                              ToolTipService.ToolTip="Whether a match may replace the title, artist and genre a file already has. The album, year, album artist and track number the file has are always kept (matches are often the single or a remaster). Values you type in are always used." />
+                              OnContent="Incomplete only" OffContent="All"
+                              IsOn="{x:Bind ViewModel.OnlyIncomplete, Mode=TwoWay}" />
+                <ToggleSwitch Grid.Column="2" Header="Auto-update"
+                              IsOn="{x:Bind ViewModel.AutoUpdate, Mode=TwoWay}" />
             </ctl:WrapPanel>
         </Border>
 
@@ -111,7 +105,7 @@
         </SelectorBar>
         <ctl:WrapPanel>
             <!-- Filter by tag: [which tag] [how] [text] -->
-            <ComboBox VerticalAlignment="Center" MinWidth="120" ToolTipService.ToolTip="Which tag to filter on"
+            <ComboBox VerticalAlignment="Center" MinWidth="120"
                       SelectedIndex="{x:Bind ViewModel.FilterFieldIndex, Mode=TwoWay}">
                 <!-- Any tag, then the TagField order, then file name -->
                 <x:String>Any tag</x:String>
@@ -129,7 +123,7 @@
                 <x:String>is empty</x:String>
                 <x:String>is not empty</x:String>
             </ComboBox>
-            <TextBox Grid.Column="2" Width="220" VerticalAlignment="Center" PlaceholderText="Filter text"
+            <TextBox Grid.Column="2" Width="220" VerticalAlignment="Center" PlaceholderText="Filter"
                      Text="{x:Bind ViewModel.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                      IsEnabled="{x:Bind ViewModel.FilterNeedsText, Mode=OneWay}" />
             <Button Grid.Column="3" VerticalAlignment="Center" Click="ClearFilter_Click"
@@ -140,8 +134,7 @@
                        Text="{x:Bind ViewModel.FilterSummary, Mode=OneWay}" />
             <ComboBox Grid.Column="6" VerticalAlignment="Center" MinWidth="160"
                       PlaceholderText="Group by"
-                      SelectedIndex="{x:Bind ViewModel.GroupByIndex, Mode=TwoWay}"
-                      ToolTipService.ToolTip="Group the list by a column. You can also click a column heading.">
+                      SelectedIndex="{x:Bind ViewModel.GroupByIndex, Mode=TwoWay}">
                 <!-- Same order as MatchGroupBy -->
                 <x:String>No grouping</x:String>
                 <x:String>Group by status</x:String>
@@ -151,10 +144,8 @@
                 <x:String>Group by genre</x:String>
                 <x:String>Group by folder</x:String>
             </ComboBox>
-            <Button Grid.Column="7" VerticalAlignment="Center" Click="AcceptAll_Click"
-                    ToolTipService.ToolTip="Tick every track shown (after the tab and filter) that has a match or edits">Accept all</Button>
-            <Button Grid.Column="8" VerticalAlignment="Center" Click="ClearAll_Click"
-                    ToolTipService.ToolTip="Untick every track shown">Clear all</Button>
+            <Button Grid.Column="7" VerticalAlignment="Center" Click="AcceptAll_Click">Accept all</Button>
+            <Button Grid.Column="8" VerticalAlignment="Center" Click="ClearAll_Click">Clear all</Button>
         </ctl:WrapPanel>
         </StackPanel>
 
@@ -190,16 +181,11 @@
                         <ColumnDefinition Width="4*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="1" Text="Title" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                    <Button Grid.Column="2" Style="{StaticResource HeadingButton}" Tag="Artist" Click="GroupHeading_Click"
-                            ToolTipService.ToolTip="Group by artist">Artist</Button>
-                    <Button Grid.Column="3" Style="{StaticResource HeadingButton}" Tag="Album" Click="GroupHeading_Click"
-                            ToolTipService.ToolTip="Group by album">Album</Button>
-                    <Button Grid.Column="4" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Year" Click="GroupHeading_Click"
-                            ToolTipService.ToolTip="Group by year">Year</Button>
-                    <Button Grid.Column="5" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Genre" Click="GroupHeading_Click"
-                            ToolTipService.ToolTip="Group by genre">Genre</Button>
-                    <Button Grid.Column="6" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Status" Click="GroupHeading_Click"
-                            ToolTipService.ToolTip="Group by status">Status</Button>
+                    <Button Grid.Column="2" Style="{StaticResource HeadingButton}" Tag="Artist" Click="GroupHeading_Click">Artist</Button>
+                    <Button Grid.Column="3" Style="{StaticResource HeadingButton}" Tag="Album" Click="GroupHeading_Click">Album</Button>
+                    <Button Grid.Column="4" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Year" Click="GroupHeading_Click">Year</Button>
+                    <Button Grid.Column="5" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Genre" Click="GroupHeading_Click">Genre</Button>
+                    <Button Grid.Column="6" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Status" Click="GroupHeading_Click">Status</Button>
                     <TextBlock Grid.Column="7" Text="Suggested match" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                 </Grid>
 
@@ -229,8 +215,7 @@
                                 </Grid.ColumnDefinitions>
                                 <CheckBox MinWidth="0" VerticalAlignment="Top"
                                           IsChecked="{x:Bind IsAccepted, Mode=TwoWay}"
-                                          IsEnabled="{x:Bind CanAccept, Mode=OneWay}"
-                                          ToolTipService.ToolTip="Apply this track's new tags" />
+                                          IsEnabled="{x:Bind CanAccept, Mode=OneWay}" />
                                 <!-- Editable cells: they show the new tags when ticked, the current tags otherwise -->
                                 <StackPanel Grid.Column="1" Spacing="2" ToolTipService.ToolTip="{x:Bind Track.Path}">
                                     <TextBox Style="{StaticResource InlineEdit}" FontWeight="SemiBold"
@@ -238,7 +223,7 @@
                                              PlaceholderText="{x:Bind TitlePlaceholder, Mode=OneWay}" />
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <Button Padding="4,2" Margin="-6,0,0,0" Background="Transparent" BorderThickness="0" MinWidth="0"
-                                                Click="Play_Click" Tag="{x:Bind}" ToolTipService.ToolTip="Listen (plays this list from here)" AutomationProperties.Name="Listen">
+                                                Click="Play_Click" Tag="{x:Bind}" AutomationProperties.Name="Listen">
                                             <FontIcon Glyph="&#xE768;" FontSize="10" />
                                         </Button>
                                         <TextBlock Text="{x:Bind FileName}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6"
@@ -264,7 +249,7 @@
                                     <TextBlock Text="{x:Bind StatusText}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="7" Spacing="4">
-                                    <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Choose the right song"
+                                    <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Match"
                                               ItemsSource="{x:Bind CandidateLabels}"
                                               SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}"
                                               Visibility="{x:Bind HasCandidates}" />
@@ -281,9 +266,9 @@
                 <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="460"
                             Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}">
                     <FontIcon Glyph="&#xE721;" FontSize="48" Opacity="0.4" />
-                    <TextBlock Text="Nothing looked up yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                    <TextBlock Text="No results" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
                     <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.7"
-                               Text="Press Look up tracks to search online for each song. Confident matches are ticked for you, and you can edit any value. Nothing is written until you press Apply." />
+                               Text="Press Look up." />
                 </StackPanel>
             </Grid>
         </Border>

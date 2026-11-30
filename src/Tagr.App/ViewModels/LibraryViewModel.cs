@@ -16,7 +16,7 @@ public sealed class LibraryViewModel : ObservableObject
     private bool _isScanning;
     private double _progressValue;
     private bool _isProgressIndeterminate;
-    private string _statusText = "Add the folders that hold your music to get started.";
+    private string _statusText = "Add a folder to start";
     private int _issueCount;
 
     public LibraryViewModel()
@@ -87,7 +87,7 @@ public sealed class LibraryViewModel : ObservableObject
         if (Folders.Count == 0)
         {
             SetTracks([]);
-            StatusText = "Add the folders that hold your music to get started.";
+            StatusText = "Add a folder to start";
             return;
         }
 
@@ -95,7 +95,7 @@ public sealed class LibraryViewModel : ObservableObject
         IsScanning = true;
         IsProgressIndeterminate = true;
         ProgressValue = 0;
-        StatusText = "Finding MP3 files…";
+        StatusText = "Finding files";
 
         // Created on the UI thread, so reports are marshalled back to it.
         var progress = new Progress<ScanProgress>(p =>
@@ -103,7 +103,7 @@ public sealed class LibraryViewModel : ObservableObject
             if (p.Total == 0) return;
             IsProgressIndeterminate = false;
             ProgressValue = 100.0 * p.Processed / p.Total;
-            StatusText = $"Reading tags… {p.Processed:N0} of {p.Total:N0}";
+            StatusText = $"Reading {p.Processed:N0} of {p.Total:N0}";
         });
 
         try
@@ -114,12 +114,12 @@ public sealed class LibraryViewModel : ObservableObject
             // Analyse tempo, key and waveforms in the background (cached, so only new or changed songs take time).
             StartAnalysis();
             StatusText = _all.Count == 0
-                ? "No MP3 files found in your folders."
-                : $"Scanned {_all.Count:N0} tracks in {Folders.Count} {(Folders.Count == 1 ? "folder" : "folders")}. {IssueCount:N0} need attention.";
+                ? "No MP3 files found"
+                : "";
         }
         catch (OperationCanceledException)
         {
-            StatusText = "Scan cancelled.";
+            StatusText = "Scan stopped";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -174,6 +174,7 @@ public sealed class LibraryViewModel : ObservableObject
                 foreach (var (path, summary) in results)
                     if (_byPath.TryGetValue(path, out var row)) row.Analysis = summary;
                 App.Playlists.ApplyAnalysis(results);
+                App.ManualPlaylists.ApplyAnalysis(results);
             };
             _listening = true;
         }

@@ -32,7 +32,8 @@
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="LibraryItem" Content="Library" Tag="library" Icon="Audio" />
                 <NavigationViewItem Content="Match &amp; update" Tag="review" Icon="Sync" />
-                <NavigationViewItem Content="Playlists" Tag="playlists" Icon="List" ToolTipService.ToolTip="Build playlists for an event" />
+                <NavigationViewItem Content="Playlists" Tag="manual" Icon="List" />
+                <NavigationViewItem Content="Smart playlist" Tag="playlists" Icon="Shuffle" />
             </NavigationView.MenuItems>
             <Frame x:Name="ContentFrame" SizeChanged="ContentFrame_SizeChanged" />
         </NavigationView>
@@ -58,7 +59,7 @@
                                TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                    <Button Click="Previous_Click" ToolTipService.ToolTip="Previous (or back to the start)" AutomationProperties.Name="Previous" Background="Transparent" BorderThickness="0">
+                    <Button Click="Previous_Click" ToolTipService.ToolTip="Previous" AutomationProperties.Name="Previous" Background="Transparent" BorderThickness="0">
                         <FontIcon Glyph="&#xE892;" FontSize="14" />
                     </Button>
                     <Button Click="PlayPause_Click" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Play / pause" AutomationProperties.Name="Play / pause" Width="44" Height="36">
@@ -67,7 +68,7 @@
                     <Button Click="Next_Click" IsEnabled="{x:Bind Player.CanGoNext, Mode=OneWay}" ToolTipService.ToolTip="Next" AutomationProperties.Name="Next" Background="Transparent" BorderThickness="0">
                         <FontIcon Glyph="&#xE893;" FontSize="14" />
                     </Button>
-                    <Button Click="Stop_Click" ToolTipService.ToolTip="Stop and close the player" AutomationProperties.Name="Stop" Background="Transparent" BorderThickness="0">
+                    <Button Click="Stop_Click" ToolTipService.ToolTip="Stop" AutomationProperties.Name="Stop" Background="Transparent" BorderThickness="0">
                         <FontIcon Glyph="&#xE71A;" FontSize="14" />
                     </Button>
                 </StackPanel>

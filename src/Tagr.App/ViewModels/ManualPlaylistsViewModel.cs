@@ -1,0 +1,150 @@
+using Tagr.Core.Models;
+using Tagr.Core.Playlists;
+
+namespace Tagr.App.ViewModels;
+
+/// <summary>
+/// Hand-made playlists: pick one from the list (or make a new one), add songs from the library, drag to reorder.
+/// Changes are saved straight away.
+/// </summary>
+public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
+{
+    private SavedPlaylist? _selected;
+    private string? _savedAs;
+
+    /// <summary>The playlist being edited, from the list on the left.</summary>
+    public SavedPlaylist? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (Equals(_selected, value) || value is null) return;
+            _selected = value;
+            OnPropertyChanged();
+            _ = OpenAsync(value.Path, value.Name, addToCurrent: false);
+        }
+    }
+
+    public bool HasSelection => _savedAs is not null;
+
+    /// <summary>Starts a new, empty playlist with a name that isn't taken.</summary>
+    public void New(string? baseName = null)
+    {
+        var first = string.IsNullOrWhiteSpace(baseName) ? "New playlist" : PlaylistStore.SafeName(baseName.Trim());
+        var name = first;
+        for (var n = 2; Store.Exists(name); n++) name = $"{first} {n}";
+        Loading = true;
+        Rows.Clear();
+        PlaylistName = name;
+        Loading = false;
+        Store.Save(name, []);
+        _savedAs = name;
+        Refresh(selectName: name);
+    }
+
+    public override async Task OpenAsync(string path, string name, bool addToCurrent)
+    {
+        await base.OpenAsync(path, name, addToCurrent);
+        if (!addToCurrent) _savedAs = name;
+        OnPropertyChanged(nameof(HasSelection));
+    }
+
+    /// <summary>Adds library songs to the playlist being edited.</summary>
+    public void Add(IEnumerable<TrackFile> tracks)
+    {
+        if (_savedAs is null) New();
+        var added = AddTracks(tracks);
+        StatusText = added == 0 ? "Already in the playlist" : $"Added {added:N0}";
+    }
+
+    /// <summary>Adds songs to a saved playlist (from a right-click), whether or not it is the one open.</summary>
+    public async Task AddToSavedAsync(SavedPlaylist playlist, IReadOnlyList<TrackFile> tracks)
+    {
+        if (string.Equals(_savedAs, playlist.Name, StringComparison.Ordinal))
+        {
+            Add(tracks);
+            return;
+        }
+        var library = App.Library.AllTracks;
+        var existing = await Task.Run(() => PlaylistTracks.Resolve(PlaylistReader.ReadM3u(playlist.Path), library));
+        var paths = existing.Select(t => t.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var added = tracks.Where(t => paths.Add(t.Path)).ToList();
+        var year = DateTime.Now.Year;
+        var all = existing.Concat(added).Select(t => new RankedTrack(t, 0, "", PlaylistBuilder.OriginalYear(t, App.Settings.LibraryFolders, year)));
+        try
+        {
+            Store.Save(playlist.Name, all);
+            StatusText = $"Added {added.Count:N0} to {playlist.Name}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't save: {ex.Message}";
+        }
+        Refresh(selectName: _savedAs);
+    }
+
+    public override void RenameSaved(string oldName, string newName)
+    {
+        base.RenameSaved(oldName, newName);
+        if (string.Equals(_savedAs, oldName, StringComparison.Ordinal)) _savedAs = PlaylistStore.SafeName(newName);
+        Refresh(selectName: _savedAs);
+    }
+
+    public override void DeleteSaved(string name)
+    {
+        base.DeleteSaved(name);
+        if (string.Equals(_savedAs, name, StringComparison.Ordinal))
+        {
+            _savedAs = null;
+            Loading = true;
+            Rows.Clear();
+            PlaylistName = "";
+            Loading = false;
+        }
+        Refresh(selectName: null);
+    }
+
+    /// <summary>Re-reads the saved playlists (e.g. after the Smart playlist page saved one).</summary>
+    public void Refresh(string? selectName = null)
+    {
+        OnPropertyChanged(nameof(SavedPlaylists));
+        OnPropertyChanged(nameof(HasSelection));
+        if (selectName is not null)
+        {
+            _selected = SavedPlaylists.FirstOrDefault(p => p.Name == PlaylistStore.SafeName(selectName));
+            OnPropertyChanged(nameof(Selected));
+        }
+    }
+
+    // Typing a new name renames the saved playlist.
+    protected override void OnNameChanged()
+    {
+        if (Loading || _savedAs is null || string.IsNullOrWhiteSpace(PlaylistName)) return;
+        var safe = PlaylistStore.SafeName(PlaylistName);
+        if (safe == _savedAs || Store.Exists(safe)) return;
+        try
+        {
+            Store.Rename(_savedAs, safe);
+            _savedAs = safe;
+            Refresh(selectName: safe);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't rename: {ex.Message}";
+        }
+    }
+
+    // Every change (add, remove, reorder) is saved straight away.
+    protected override void OnRowsEdited()
+    {
+        if (_savedAs is null) return;
+        try
+        {
+            Store.Save(_savedAs, Rows.Select(r => r.Track));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't save: {ex.Message}";
+        }
+    }
+}

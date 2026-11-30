@@ -10,21 +10,18 @@
 
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="Metadata provider" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="Where Tagr looks up the correct tags for each song." Opacity="0.7" TextWrapping="Wrap" />
+                    <TextBlock Text="Tag source" Style="{StaticResource BodyStrongTextBlockStyle}" />
                     <RadioButtons x:Name="ProviderButtons" SelectionChanged="Provider_SelectionChanged" />
-                    <TextBlock x:Name="ProviderDescription" Opacity="0.7" TextWrapping="Wrap"
-                               Style="{StaticResource CaptionTextBlockStyle}" />
                 </StackPanel>
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="Existing tags" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="Whether an online match may replace tags a file already has. The album the file is on (album, year, album artist and track number) is always kept, because matches are often the single or a remaster; those are only filled in when empty. Values you type in are always used. You can also change this on the Match &amp; update page." Opacity="0.7" TextWrapping="Wrap" />
-                    <RadioButtons x:Name="WriteModeButtons" SelectionChanged="WriteMode_SelectionChanged">
-                        <x:String>Keep them (only fill in blanks)</x:String>
-                        <x:String>Replace title, artist and genre with the match (keep the album and year)</x:String>
+                    <TextBlock Text="Analysis" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <RadioButtons x:Name="AnalysisButtons" SelectionChanged="Analysis_SelectionChanged">
+                        <x:String>Low (least CPU)</x:String>
+                        <x:String>Normal</x:String>
+                        <x:String>High (fastest)</x:String>
                     </RadioButtons>
                 </StackPanel>
             </Border>
@@ -35,11 +32,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Parallel workers" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock Opacity="0.7" TextWrapping="Wrap"
-                                   Text="How many files Tagr reads and matches at once. Online lookups still respect each provider's rate limit." />
-                    </StackPanel>
+                    <TextBlock Text="Files at once" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                     <NumberBox x:Name="ParallelismBox" Grid.Column="1" VerticalAlignment="Center" Width="120"
                                Minimum="1" Maximum="32" SpinButtonPlacementMode="Inline"
                                ValueChanged="Parallelism_ValueChanged" />

@@ -59,6 +59,21 @@ public static class RekordboxUsbExport
         {
             var done = 0;
             progress?.Report((0, plan.Count, "Analysing beats and waveforms"));
+
+            // The library on the drive is being replaced, so old analysis files go too.
+            var usbAnlz = Path.Combine(driveRoot, "PIONEER", "USBANLZ");
+            if (Directory.Exists(usbAnlz)) Directory.Delete(usbAnlz, recursive: true);
+
+            // Two songs whose paths hash to the same folder share it as ANLZ0000 and ANLZ0001, as rekordbox does.
+            var files = new Dictionary<string, (string Folder, string Name)>(StringComparer.Ordinal);
+            var perFolder = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var p in plan)
+            {
+                var f = AnlzWriter.FolderFor(p.DrivePath);
+                var k = perFolder.GetValueOrDefault(f);
+                perFolder[f] = k + 1;
+                files[p.DrivePath] = (f, $"ANLZ{k:X4}");
+            }
             var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, maxParallelism), CancellationToken = cancellationToken };
             await Parallel.ForEachAsync(plan, options, async (p, ct) =>
             {
@@ -73,14 +88,14 @@ public static class RekordboxUsbExport
                     return; // a file that can't be decoded just gets no analysis
                 }
 
-                var folder = AnlzWriter.FolderFor(p.DrivePath);
+                var (folder, name) = files[p.DrivePath];
                 var target = Path.Combine(driveRoot, folder.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(target);
-                await File.WriteAllBytesAsync(Path.Combine(target, "ANLZ0000.DAT"), AnlzWriter.Dat(p.DrivePath, result), ct).ConfigureAwait(false);
-                await File.WriteAllBytesAsync(Path.Combine(target, "ANLZ0000.EXT"), AnlzWriter.Ext(p.DrivePath, result), ct).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(Path.Combine(target, name + ".DAT"), AnlzWriter.Dat(p.DrivePath, result), ct).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(Path.Combine(target, name + ".EXT"), AnlzWriter.Ext(p.DrivePath, result), ct).ConfigureAwait(false);
 
                 var bpm = result.Tempo is { IsConfident: true } t ? t.Bpm : (double?)null;
-                lock (analysis) analysis[p.Track.Path] = new UsbTrackAnalysis(folder + "/ANLZ0000.DAT", bpm, result.Key?.Name);
+                lock (analysis) analysis[p.Track.Path] = new UsbTrackAnalysis($"{folder}/{name}.DAT", bpm, result.Key?.Name);
                 Interlocked.Increment(ref analysed);
                 if (bpm is not null) Interlocked.Increment(ref withGrid);
                 progress?.Report((Interlocked.Increment(ref done), plan.Count, "Analysing beats and waveforms"));

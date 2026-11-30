@@ -31,6 +31,18 @@ public sealed class AnalysisCache(string? folder = null)
         return analysis;
     }
 
+    /// <summary>Deletes the saved analysis of a song, so it is analysed again next time.</summary>
+    public void Forget(string audioPath)
+    {
+        try
+        {
+            File.Delete(Path.Combine(Folder, Key(new FileInfo(audioPath)) + ".bin"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     private static string Key(FileInfo info)
     {
         var text = $"{info.FullName.ToLowerInvariant()}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{Version}";

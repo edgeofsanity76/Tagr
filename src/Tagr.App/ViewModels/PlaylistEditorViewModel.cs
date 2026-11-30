@@ -1,0 +1,288 @@
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using Tagr.Core.Models;
+using Tagr.Core.Playlists;
+
+namespace Tagr.App.ViewModels;
+
+/// <summary>One song in a playlist.</summary>
+public sealed class PlaylistRow : AnalysedRow
+{
+    public PlaylistRow(RankedTrack track)
+    {
+        Track = track;
+        Analysis = App.AnalysisService.Get(track.Track.Path);
+    }
+
+    private int _number;
+    private string _startsAt = "";
+
+    public RankedTrack Track { get; }
+    public string Title => Track.Title;
+    public string Artist => Track.Artist;
+    public string Year => Track.Year?.ToString() ?? "—";
+    public string Genre => Track.Track.Current.Genre ?? "—";
+    public string Length => PlaylistEditorViewModel.Format(Track.Duration, seconds: true);
+    public string Path => Track.Track.Path;
+
+    public int Number { get => _number; set => SetProperty(ref _number, value); }
+
+    /// <summary>Start time within the playlist.</summary>
+    public string StartsAt { get => _startsAt; set => SetProperty(ref _startsAt, value); }
+}
+
+/// <summary>
+/// What every playlist page shares: the list of songs (reorder by dragging), saved playlists (open, combine, rename,
+/// delete), and saving and exporting (M3U, Rekordbox XML, plain folder copy, Rekordbox USB).
+/// </summary>
+public abstract class PlaylistEditorViewModel : ObservableObject
+{
+    private string _name = "";
+    private bool _isBusy;
+    private string _statusText = "";
+    private string _summaryText = "";
+    protected CancellationTokenSource? Cts;
+    protected readonly PlaylistStore Store = new();
+
+    protected PlaylistEditorViewModel() => Rows.CollectionChanged += OnRowsChanged;
+
+    public ObservableCollection<PlaylistRow> Rows { get; } = [];
+
+    public string PlaylistName { get => _name; set { if (SetProperty(ref _name, value ?? "")) OnNameChanged(); } }
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        protected set
+        {
+            if (!SetProperty(ref _isBusy, value)) return;
+            OnPropertyChanged(nameof(IsIdle));
+            OnPropertyChanged(nameof(CanSave));
+            OnPropertyChanged(nameof(ShowEmptyState));
+        }
+    }
+
+    public bool IsIdle => !IsBusy;
+    public bool CanSave => IsIdle && Rows.Count > 0;
+    public bool HasPlaylist => Rows.Count > 0;
+    public bool ShowEmptyState => !IsBusy && Rows.Count == 0;
+    public string StatusText { get => _statusText; protected set => SetProperty(ref _statusText, value); }
+
+    /// <summary>For example "62 songs · 4h 02m".</summary>
+    public string SummaryText { get => _summaryText; private set => SetProperty(ref _summaryText, value); }
+
+    /// <summary>Saved playlists, newest first.</summary>
+    public IReadOnlyList<SavedPlaylist> SavedPlaylists => Store.List();
+
+    /// <summary>The playlist name, usable as a file name.</summary>
+    public string SafeName => PlaylistStore.SafeName(string.IsNullOrWhiteSpace(PlaylistName) ? "Playlist" : PlaylistName);
+
+    public long TotalBytes => Rows.Sum(r => { try { return new FileInfo(r.Path).Length; } catch (IOException) { return 0L; } });
+
+    public void Cancel() => Cts?.Cancel();
+
+    public void Remove(PlaylistRow row) => Rows.Remove(row);
+
+    public void Clear() => Rows.Clear();
+
+    public void ApplyAnalysis(IReadOnlyDictionary<string, AnalysisSummary> results)
+    {
+        foreach (var row in Rows)
+            if (results.TryGetValue(row.Path, out var summary)) row.Analysis = summary;
+    }
+
+    /// <summary>Adds songs to the end, skipping ones already in the playlist.</summary>
+    public int AddTracks(IEnumerable<TrackFile> tracks, string reason = "")
+    {
+        var year = DateTime.Now.Year;
+        var before = Rows.Count;
+        var added = tracks.Select(t => new RankedTrack(t, 0, reason, PlaylistBuilder.OriginalYear(t, App.Settings.LibraryFolders, year)));
+        var combined = PlaylistTracks.Combine([Rows.Select(r => r.Track), added], r => r.Track);
+        foreach (var t in combined.Skip(before)) Rows.Add(new PlaylistRow(t));
+        return Rows.Count - before;
+    }
+
+    public string ToM3u() => PlaylistWriter.ToM3u(Rows.Select(r => r.Track));
+
+    public string ToRekordboxXml() => PlaylistWriter.ToRekordboxXml(SafeName, Rows.Select(r => r.Track).ToList());
+
+    public void ReportSaved(string path) => StatusText = $"Saved {System.IO.Path.GetFileName(path)}";
+
+    public bool IsSaved(string name) => Store.Exists(name);
+
+    public virtual void SaveCurrent()
+    {
+        if (Rows.Count == 0) return;
+        try
+        {
+            Store.Save(PlaylistName, Rows.Select(r => r.Track));
+            StatusText = $"Saved {SafeName}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't save: {ex.Message}";
+        }
+        OnPropertyChanged(nameof(SavedPlaylists));
+    }
+
+    /// <summary>Opens a saved playlist or an M3U file, replacing the playlist or adding to it.</summary>
+    public virtual async Task OpenAsync(string path, string name, bool addToCurrent)
+    {
+        IReadOnlyList<string> paths;
+        try
+        {
+            paths = PlaylistReader.ReadM3u(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't open {System.IO.Path.GetFileName(path)}: {ex.Message}";
+            return;
+        }
+
+        var library = App.Library.AllTracks;
+        var tracks = await Task.Run(() => PlaylistTracks.Resolve(paths, library));
+        var missing = paths.Count - tracks.Count;
+        if (addToCurrent)
+        {
+            var added = AddTracks(tracks);
+            StatusText = $"Added {added:N0} songs" + (missing > 0 ? $" ({missing:N0} not found)" : "");
+        }
+        else
+        {
+            Loading = true;
+            Rows.Clear();
+            AddTracks(tracks);
+            PlaylistName = name;
+            Loading = false;
+            StatusText = missing > 0 ? $"{missing:N0} songs not found" : "";
+        }
+    }
+
+    /// <summary>True while a playlist is being loaded (so pages don't treat it as an edit).</summary>
+    protected bool Loading { get; set; }
+
+    public virtual void RenameSaved(string oldName, string newName)
+    {
+        try
+        {
+            Store.Rename(oldName, newName);
+            if (string.Equals(PlaylistName, oldName, StringComparison.Ordinal)) PlaylistName = newName;
+            StatusText = "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't rename: {ex.Message}";
+        }
+        OnPropertyChanged(nameof(SavedPlaylists));
+    }
+
+    public virtual void DeleteSaved(string name)
+    {
+        try
+        {
+            Store.Delete(name);
+            StatusText = "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't delete: {ex.Message}";
+        }
+        OnPropertyChanged(nameof(SavedPlaylists));
+    }
+
+    /// <summary>Copies the songs as plain files into a folder named after the playlist.</summary>
+    public async Task ExportToFolderAsync(string root)
+    {
+        if (Rows.Count == 0) return;
+        Cts = new CancellationTokenSource();
+        IsBusy = true;
+        try
+        {
+            var tracks = Rows.Select(r => r.Track).ToList();
+            var progress = new Progress<(int Done, int Total)>(p => StatusText = $"Copying {p.Done:N0} of {p.Total:N0}");
+            var result = await Task.Run(() => FolderExport.ExportAsync(root, PlaylistName, tracks, progress, Cts.Token));
+            StatusText = $"Copied {result.Songs:N0} songs to {result.Folder}";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Stopped";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't copy: {ex.Message}";
+        }
+        finally
+        {
+            Cts.Dispose();
+            Cts = null;
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Copies the songs to a drive and writes the Rekordbox database and analysis files.</summary>
+    public async Task ExportToUsbAsync(string driveRoot)
+    {
+        if (Rows.Count == 0) return;
+        Cts = new CancellationTokenSource();
+        IsBusy = true;
+        try
+        {
+            var playlist = new Tagr.Core.Rekordbox.UsbPlaylist(SafeName, Rows.Select(r => r.Track.Track).ToList());
+            var progress = new Progress<(int Done, int Total, string Step)>(p =>
+                StatusText = p.Done < p.Total ? $"{p.Step} {p.Done:N0} of {p.Total:N0}" : p.Step);
+            var result = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExportAsync(
+                driveRoot, [playlist], progress, Cts.Token, App.Analysis, App.Settings.MaxParallelism));
+            StatusText = $"Exported {result.Tracks:N0} songs to {driveRoot}";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Stopped";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't export: {ex.Message}";
+        }
+        finally
+        {
+            Cts.Dispose();
+            Cts = null;
+            IsBusy = false;
+        }
+    }
+
+    protected virtual void OnNameChanged() { }
+
+    protected virtual void OnRowsEdited() { }
+
+    protected virtual string Summary(int count, TimeSpan total) => $"{count:N0} songs · {Format(total)}";
+
+    protected void RefreshSummary()
+    {
+        var total = TimeSpan.FromTicks(Rows.Sum(r => r.Track.Duration.Ticks));
+        SummaryText = Rows.Count == 0 ? "" : Summary(Rows.Count, total);
+    }
+
+    private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        // Renumber and recount start times after every change, including drag-and-drop reordering.
+        var start = TimeSpan.Zero;
+        for (var i = 0; i < Rows.Count; i++)
+        {
+            Rows[i].Number = i + 1;
+            Rows[i].StartsAt = Format(start, seconds: true);
+            start += Rows[i].Track.Duration;
+        }
+        RefreshSummary();
+        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(HasPlaylist));
+        OnPropertyChanged(nameof(ShowEmptyState));
+        if (!Loading) OnRowsEdited();
+    }
+
+    /// <summary>"4h 02m", "45m", or with seconds "3:45" / "1:03:45".</summary>
+    public static string Format(TimeSpan t, bool seconds = false)
+    {
+        if (seconds) return t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m";
+    }
+}

@@ -11,9 +11,6 @@ public static class MatchClassifier
     /// <summary>Candidates scoring within this of the best are treated as equally good.</summary>
     public const double TieMargin = 0.05;
 
-    /// <summary>How much closer (see <see cref="MatchScorer.Closeness"/>) one version must be to win a tie outright.</summary>
-    public const double ClosestMargin = 0.03;
-
     public static MatchResult Classify(TrackFile track, TrackQuery query, IEnumerable<MatchCandidate> candidates)
     {
         var scored = candidates
@@ -25,25 +22,29 @@ public static class MatchClassifier
             .ToList();
 
         if (scored.Count == 0)
-            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No results from the provider.");
+            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No results");
 
         var best = scored[0].Score;
         if (best < PlausibleScore)
-            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "Nothing close enough was found.");
+            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No close match");
 
-        // Equally good candidates (for example the same song on an album, a remaster and a compilation).
-        // Pick the one closest to the file as written (exact title, same artist and album), then the earliest release
-        // so the year is the original one.
-        var ties = scored.Where(c => c.Score >= best - TieMargin)
+        // Equally good candidates (for example the same song on an album, a remaster and a compilation):
+        // the earliest release wins, so the year and album are the original ones. Closeness to the file only breaks
+        // ties between releases from the same year (or without a year).
+        var close = scored.Where(c => c.Score >= best - TieMargin).ToList();
+        // Prefer versions titled exactly as the song (not "- Remastered", "(Live)" and so on) when there are any.
+        var exact = close.Where(c => MatchScorer.Normalize(c.Tags.Title) == MatchScorer.Normalize(query.Title)
+                                     && c.Tags.Title?.Trim().Length == query.Title?.Trim().Length).ToList();
+        var ties = (exact.Count > 0 ? exact : close)
             .Select(c => (Candidate: c, Closeness: MatchScorer.Closeness(query, c.Tags)))
-            .OrderByDescending(t => t.Closeness)
-            .ThenBy(t => t.Candidate.Tags.Year ?? uint.MaxValue)
+            .OrderBy(t => t.Candidate.Tags.Year ?? uint.MaxValue)
+            .ThenByDescending(t => t.Closeness)
             .ToList();
         var suggested = ties[0].Candidate;
         var index = scored.IndexOf(suggested);
 
         if (best < ConfidentScore)
-            return new MatchResult(track, query, scored, MatchStatus.NeedsDecision, index, "Closest match isn't a confident fit.");
+            return new MatchResult(track, query, scored, MatchStatus.NeedsDecision, index, "Weak match");
 
         var tied = ties.Select(t => t.Candidate).ToList();
         var conflicts = new List<string>();
@@ -52,14 +53,13 @@ public static class MatchClassifier
         if (tied.Select(c => c.Tags.Genre?.ToLowerInvariant()).Where(g => g is not null).Distinct().Count() > 1) conflicts.Add("genre");
 
         if (conflicts.Count == 0)
-            return new MatchResult(track, query, scored, MatchStatus.Confident, index, "Confident match.");
+            return new MatchResult(track, query, scored, MatchStatus.Confident, index, "Match");
 
-        // One version is clearly closer to the file than the rest: take it.
-        if (ties.Count > 1 && ties[0].Closeness - ties[1].Closeness >= ClosestMargin)
-            return new MatchResult(track, query, scored, MatchStatus.Confident, index,
-                $"Picked the closest of {ties.Count} versions (they disagree on {string.Join(" and ", conflicts)}).");
+        // Versions disagree: take the earliest release when it has a year.
+        if (suggested.Tags.Year is not null)
+            return new MatchResult(track, query, scored, MatchStatus.Confident, index, $"Earliest of {ties.Count} releases");
 
         return new MatchResult(track, query, scored, MatchStatus.NeedsDecision, index,
-            $"Matches disagree on {string.Join(" and ", conflicts)}. Picked the earliest release.");
+            $"Releases differ ({string.Join(", ", conflicts)})");
     }
 }
