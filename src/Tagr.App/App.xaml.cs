@@ -71,8 +71,6 @@ public partial class App : Application
 
     public static ProviderRegistry Providers { get; } = new(Http);
 
-    /// <summary>Song popularity for playlists, cached in %LocalAppData%\Tagr\popularity.json.</summary>
-    public static DeezerPopularity Popularity { get; } = new(Http);
 
     /// <summary>Beat and waveform analyses, cached in %LocalAppData%\Tagr\analysis.</summary>
     public static Tagr.Core.Audio.AnalysisCache Analysis { get; } = new();

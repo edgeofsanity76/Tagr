@@ -13,7 +13,6 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     private double _toYear = double.NaN;
     private double _hours = 3;
     private double _strictness = 50;
-    private bool _useOnlinePopularity = true;
     private bool _avoidExplicit;
     private int _seed = Environment.TickCount;
     private double _minBpm = double.NaN;
@@ -77,7 +76,6 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     public double FromYear { get => _fromYear; set => SetProperty(ref _fromYear, value); }
     public double ToYear { get => _toYear; set => SetProperty(ref _toYear, value); }
     public double Hours { get => _hours; set { if (SetProperty(ref _hours, double.IsNaN(value) ? 3 : Math.Clamp(value, 0.25, 24))) RefreshSummary(); } }
-    public bool UseOnlinePopularity { get => _useOnlinePopularity; set => SetProperty(ref _useOnlinePopularity, value); }
     public bool AvoidExplicit { get => _avoidExplicit; set => SetProperty(ref _avoidExplicit, value); }
 
     // Filters: applied to the library before the theme picks songs.
@@ -180,20 +178,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         IsBusy = true;
         try
         {
-            IReadOnlyDictionary<string, Popularity>? popularity = null;
-            if (UseOnlinePopularity)
-            {
-                // Only look up the songs that could make it in: a few times as many as the playlist needs.
-                var ranked = await Task.Run(() => PlaylistBuilder.Rank(library, request));
-                var needed = (int)Math.Ceiling(request.Target.TotalMinutes / 3.8);
-                var songs = ranked.Take(Math.Max(150, needed * 4))
-                    .Select(r => (PlaylistBuilder.SongKey(r.Track), (string?)r.Artist, r.Title)).ToList();
-                var progress = new Progress<(int Done, int Total)>(p =>
-                    StatusText = p.Total == 0 ? "" : $"Checking popularity {p.Done:N0} of {p.Total:N0}");
-                popularity = await App.Popularity.GetAsync(songs, progress, Cts.Token);
-            }
-
-            var playlist = await Task.Run(() => PlaylistBuilder.Build(library, request, popularity));
+            var playlist = await Task.Run(() => PlaylistBuilder.Build(library, request));
             IReadOnlyList<RankedTrack> tracks = playlist.Tracks;
             if (HarmonicMix)
                 tracks = HarmonicOrder.Order(tracks, t => App.AnalysisService.Get(t.Track.Path)?.Camelot, t => App.AnalysisService.Get(t.Track.Path)?.Bpm);

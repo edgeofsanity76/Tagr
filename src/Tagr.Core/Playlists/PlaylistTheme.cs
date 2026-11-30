@@ -44,6 +44,11 @@ public sealed record PlaylistTheme
     [
         new()
         {
+            Name = "Anything",
+            Avoid = Christmassy,
+        },
+        new()
+        {
             Name = "Birthday party",
             Keywords = ["birthday", "party", "celebrate", "celebration", "dance", "tonight", "happy", "good time", "feeling", "fun"],
             Genres = Upbeat,
@@ -110,11 +115,6 @@ public sealed record PlaylistTheme
             Name = "New Year's Eve",
             Keywords = ["new year", "tonight", "party", "celebrate", "midnight", "countdown", "forever", "young", "time", "night"],
             Genres = Upbeat,
-        },
-        new()
-        {
-            Name = "Anything (no theme)",
-            Avoid = Christmassy,
         },
     ];
 }

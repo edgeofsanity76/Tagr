@@ -109,8 +109,7 @@
                         <NumberBox Header="Length (hours)" Minimum="0.25" Maximum="24" SmallChange="0.5" LargeChange="1"
                                    SpinButtonPlacementMode="Inline"
                                    Value="{x:Bind ViewModel.Hours, Mode=TwoWay}" />
-                        <CheckBox Content="Popular songs first" IsChecked="{x:Bind ViewModel.UseOnlinePopularity, Mode=TwoWay}"
-                                  ToolTipService.ToolTip="Uses Deezer" />
+
                         <CheckBox Content="No explicit lyrics" IsChecked="{x:Bind ViewModel.AvoidExplicit, Mode=TwoWay}" />
                     </StackPanel>
                 </ScrollViewer>
