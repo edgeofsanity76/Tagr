@@ -12,7 +12,55 @@ public partial class App : Application
 
     public App()
     {
+        Diagnostics.Start();
         InitializeComponent();
+
+        // Show unexpected errors instead of silently leaving a blank or frozen window.
+        UnhandledException += (_, e) =>
+        {
+            Diagnostics.Log("Unhandled UI error", e.Exception);
+            e.Handled = true;
+            ShowError(e.Exception);
+        };
+    }
+
+    /// <summary>Shows an error in the main window (or just logs it if the window can't show anything).</summary>
+    private static async void ShowError(Exception ex)
+    {
+        try
+        {
+            if (MainWindow?.Content?.XamlRoot is not { } root) return;
+            await new Microsoft.UI.Xaml.Controls.ContentDialog
+            {
+                Title = "Something went wrong",
+                Content = $"{ex.Message}\n\nDetails were saved to {Diagnostics.LogPath}.",
+                CloseButtonText = "OK",
+                XamlRoot = root,
+            }.ShowAsync();
+        }
+        catch (Exception dialogError)
+        {
+            Diagnostics.Log("Couldn't show the error dialog", dialogError);
+        }
+    }
+
+    /// <summary>Stops playback and background work, then ends the process (nothing keeps running after the window closes).</summary>
+    public static void Shutdown()
+    {
+        try
+        {
+            _player?.Dispose();
+            Library.Cancel();
+            Review.Cancel();
+            Playlists.Cancel();
+            Http.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("Error while closing", ex);
+        }
+        Current.Exit();
+        Environment.Exit(0); // in case a background thread would otherwise keep the process alive
     }
 
     public static AppSettings Settings { get; } = Store.Load();
@@ -44,7 +92,9 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        Diagnostics.Log("Starting", null);
         MainWindow = new MainWindow();
+        MainWindow.Closed += (_, _) => Shutdown();
         MainWindow.Activate();
     }
 }

@@ -13,8 +13,17 @@ public sealed record PlayerItem(string Path, string Title, string Artist)
 }
 
 /// <summary>Plays MP3s and playlists through Windows' media player. Shown as the bar at the bottom of the window.</summary>
-public sealed class PlayerViewModel : ObservableObject
+public sealed class PlayerViewModel : ObservableObject, IDisposable
 {
+    /// <summary>Stops playback and releases the media player (when the app closes).</summary>
+    public void Dispose()
+    {
+        _timer.Stop();
+        _player.Pause();
+        _player.Source = null;
+        _player.Dispose();
+    }
+
     private readonly MediaPlayer _player = new() { AudioCategory = MediaPlayerAudioCategory.Media, Volume = 0.8 };
     private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
     private readonly DispatcherQueueTimer _timer;

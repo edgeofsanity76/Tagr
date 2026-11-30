@@ -15,9 +15,10 @@ public sealed partial class MainWindow : Window
 
         Nav.SelectedItem = LibraryItem;
 
-        // Load the saved library folders straight away.
+        // Load the saved library folders once the window has drawn itself, so the window never sits empty while the
+        // scan starts (or while a debugger stops on an exception inside the scan).
         if (App.Library.HasFolders)
-            _ = App.Library.RescanAsync();
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _ = App.Library.RescanAsync());
     }
 
     public ViewModels.PlayerViewModel Player => App.Player;
