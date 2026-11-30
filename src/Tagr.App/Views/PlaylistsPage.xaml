@@ -157,7 +157,7 @@
                 </Grid>
                 <TextBlock Text="{x:Bind ViewModel.Description, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasDescription, Mode=OneWay}" Opacity="0.7" TextWrapping="Wrap" MaxLines="3" />
                 <ctl:WrapPanel>
-                    <Button Click="PlayAll_Click" Style="{StaticResource AccentButtonStyle}" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Play the playlist from the start">
+                    <Button Click="PlayAll_Click" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Play the playlist from the start">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE768;" FontSize="14" />
                             <TextBlock Text="Play" />
@@ -261,7 +261,7 @@
                                         <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="{x:Bind Artist}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{x:Bind RatingText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                            <TextBlock Text="{x:Bind RatingText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource RatingBrush}" />
                                         </StackPanel>
                                     </StackPanel>
                                     <Grid Grid.Column="2" Width="120" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}">

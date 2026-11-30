@@ -21,6 +21,7 @@ public sealed partial class SettingsPage : Page
         ParallelismBox.Value = App.Settings.MaxParallelism;
         AnalysisButtons.SelectedIndex = (int)App.Settings.AnalysisPriority;
         DetailedBox.IsChecked = App.Settings.DetailedAnalysis;
+        PlayedBox.IsChecked = App.Settings.AnalyzeWhenPlayed;
         ScanBox.SelectedIndex = App.Settings.AnalyseWhenScanning switch { "Always" => 1, "Never" => 2, _ => 0 };
 
         _loaded = true;
@@ -50,6 +51,13 @@ public sealed partial class SettingsPage : Page
     {
         if (!_loaded || ScanBox.SelectedIndex < 0) return;
         App.Settings.AnalyseWhenScanning = ScanBox.SelectedIndex switch { 1 => "Always", 2 => "Never", _ => "Ask" };
+        App.SaveSettings();
+    }
+
+    private void Played_Changed(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (!_loaded) return;
+        App.Settings.AnalyzeWhenPlayed = PlayedBox.IsChecked == true;
         App.SaveSettings();
     }
 

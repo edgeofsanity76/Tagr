@@ -35,8 +35,48 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private bool _updatingPosition;
     private string _error = "";
 
+    private Microsoft.UI.Xaml.Media.ImageSource? _waveform;
+    private bool _analyzing;
+
+    /// <summary>The playing song's waveform (the background of the player), once analyzed.</summary>
+    public Microsoft.UI.Xaml.Media.ImageSource? Waveform { get => _waveform; private set { if (SetProperty(ref _waveform, value)) { OnPropertyChanged(nameof(HasWaveform)); OnPropertyChanged(nameof(ShowSlider)); } } }
+    public bool HasWaveform => _waveform is not null;
+    public bool ShowSlider => _waveform is null;
+
+    /// <summary>The playing song is being analyzed for its waveform.</summary>
+    public bool IsAnalyzing { get => _analyzing; private set => SetProperty(ref _analyzing, value); }
+
+    // The played and remaining parts of the waveform, as star widths.
+    public Microsoft.UI.Xaml.GridLength PlayedWidth => new(Math.Max(0.0001, _position), Microsoft.UI.Xaml.GridUnitType.Star);
+    public Microsoft.UI.Xaml.GridLength RemainingWidth => new(Math.Max(0.0001, _duration - _position), Microsoft.UI.Xaml.GridUnitType.Star);
+
+    /// <summary>Jumps to a point given as a fraction (0–1) of the song, e.g. where the waveform was clicked.</summary>
+    public void SeekTo(double fraction)
+    {
+        if (_duration <= 0) return;
+        Position = Math.Clamp(fraction, 0, 1) * _duration;
+    }
+
+    private void ShowWaveform()
+    {
+        if (Current is not { } item) { Waveform = null; IsAnalyzing = false; return; }
+        if (App.AnalysisService.Get(item.Path) is { Preview.Length: > 0 } a)
+        {
+            Waveform = AnalysedRow.Draw(a.Preview, 800, 48);
+            IsAnalyzing = false;
+            return;
+        }
+        Waveform = null;
+        IsAnalyzing = App.Settings.AnalyzeWhenPlayed;
+        if (App.Settings.AnalyzeWhenPlayed) App.AnalysisService.AnalyzeNow(item.Path);
+    }
+
     public PlayerViewModel()
     {
+        App.AnalysisService.Analysed += (_, results) =>
+        {
+            if (Current is { } item && results.ContainsKey(item.Path)) ShowWaveform();
+        };
         _player.MediaEnded += (_, _) => _ui.TryEnqueue(() => { if (!Move(+1)) Stop(); });
         _player.MediaFailed += (_, e) => _ui.TryEnqueue(() =>
         {
@@ -82,6 +122,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         {
             if (!SetProperty(ref _position, value)) return;
             OnPropertyChanged(nameof(PositionText));
+            OnPropertyChanged(nameof(PlayedWidth));
+            OnPropertyChanged(nameof(RemainingWidth));
             if (!_updatingPosition && Math.Abs(_player.PlaybackSession.Position.TotalSeconds - value) > 1)
                 _player.PlaybackSession.Position = TimeSpan.FromSeconds(value);
         }
@@ -90,7 +132,13 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public double Duration
     {
         get => _duration;
-        private set { if (SetProperty(ref _duration, Math.Max(0, value))) OnPropertyChanged(nameof(DurationText)); }
+        private set
+        {
+            if (!SetProperty(ref _duration, Math.Max(0, value))) return;
+            OnPropertyChanged(nameof(DurationText));
+            OnPropertyChanged(nameof(PlayedWidth));
+            OnPropertyChanged(nameof(RemainingWidth));
+        }
     }
 
     public string PositionText => Format(_position);
@@ -168,6 +216,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         _updatingPosition = false;
         Duration = 0;
         RaiseCurrentChanged();
+        ShowWaveform();
     }
 
     private void RaiseCurrentChanged()

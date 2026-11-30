@@ -9,6 +9,39 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!--
+                Tagr's own accent (violet) instead of the Windows accent colour, in light and dark.
+                Controls (buttons, toggles, selection, the nav bar) all take their accent from these keys.
+            -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <Color x:Key="SystemAccentColor">#7C5CFF</Color>
+                    <Color x:Key="SystemAccentColorLight1">#937AFF</Color>
+                    <Color x:Key="SystemAccentColorLight2">#AB97FF</Color>
+                    <Color x:Key="SystemAccentColorLight3">#C5B8FF</Color>
+                    <Color x:Key="SystemAccentColorDark1">#6546E6</Color>
+                    <Color x:Key="SystemAccentColorDark2">#5033C8</Color>
+                    <Color x:Key="SystemAccentColorDark3">#3D24A6</Color>
+                    <SolidColorBrush x:Key="RatingBrush" Color="#FFC857" />
+                    <SolidColorBrush x:Key="StatusBarBrush" Color="#14FFFFFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <Color x:Key="SystemAccentColor">#6A4BF0</Color>
+                    <Color x:Key="SystemAccentColorLight1">#8064F5</Color>
+                    <Color x:Key="SystemAccentColorLight2">#9B85F8</Color>
+                    <Color x:Key="SystemAccentColorLight3">#B9A9FB</Color>
+                    <Color x:Key="SystemAccentColorDark1">#5634D9</Color>
+                    <Color x:Key="SystemAccentColorDark2">#4527B8</Color>
+                    <Color x:Key="SystemAccentColorDark3">#341C93</Color>
+                    <SolidColorBrush x:Key="RatingBrush" Color="#C98A00" />
+                    <SolidColorBrush x:Key="StatusBarBrush" Color="#0A000000" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- Rounded corners: 8 px for cards, 4 px for controls -->
+            <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
+            <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+
             <Style x:Key="CardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />

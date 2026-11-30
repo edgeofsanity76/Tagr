@@ -221,6 +221,41 @@ public sealed class AnalysisService : ObservableObject
         Add(paths);
     }
 
+    /// <summary>
+    /// Analyzes one song straight away on its own thread (ahead of any run in progress), for example the song being
+    /// played. The result arrives through <see cref="Analysed"/> like any other.
+    /// </summary>
+    public void AnalyzeNow(string path)
+    {
+        if (_results.ContainsKey(path) || _states.TryGetValue(path, out var s) && s.Phase == AnalysisPhase.Running) return;
+        SetState(path, new AnalysisState(AnalysisPhase.Running));
+        _flush.Start();
+        var detailed = App.Settings.DetailedAnalysis;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var last = 0.0;
+                var a = App.Analysis.GetOrAnalyze(path, CancellationToken.None, f =>
+                {
+                    if (f - last < 0.02) return;
+                    last = f;
+                    SetState(path, new AnalysisState(AnalysisPhase.Running, f));
+                }, detailed);
+                _arrived.Enqueue((path, Summarise(a)));
+                SetState(path, default);
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Log($"Couldn't analyse {path}", ex);
+                SetState(path, new AnalysisState(AnalysisPhase.Failed));
+            }
+            _ui.TryEnqueue(() => { Flush(); if (!IsRunning) _flush.Stop(); });
+        })
+        { IsBackground = true, Priority = ThreadPriority.Normal, Name = "Tagr analysis (playing)" };
+        thread.Start();
+    }
+
     /// <summary>Analyses songs that haven't been, and gives songs with an estimated tempo a detailed analysis.</summary>
     public void AnalyseMissing(IReadOnlyList<string> missing, IReadOnlyList<string> estimated)
     {

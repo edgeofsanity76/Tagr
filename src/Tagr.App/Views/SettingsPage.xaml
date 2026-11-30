@@ -32,6 +32,8 @@
                         <x:String>Always analyze</x:String>
                         <x:String>Never analyze</x:String>
                     </ComboBox>
+                    <CheckBox x:Name="PlayedBox" Content="Analyze tracks when played" Checked="Played_Changed" Unchecked="Played_Changed"
+                              ToolTipService.ToolTip="When a song without a waveform is played, analyze it straight away" />
                     <CheckBox x:Name="DetailedBox" Content="Detailed analysis" Checked="Detailed_Changed" Unchecked="Detailed_Changed"
                               ToolTipService.ToolTip="Slower, more accurate tempo (BPM) detection" />
                 </StackPanel>

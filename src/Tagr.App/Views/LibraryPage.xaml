@@ -349,7 +349,7 @@
                                     <TextBlock Text="{x:Bind StateText, Mode=OneWay}" Visibility="{x:Bind ShowStateText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" VerticalAlignment="Center" />
                                 </Grid>
                                 <TextBlock Grid.Column="17" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.AddedVisible, Mode=OneWay}" Text="{x:Bind AddedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="18" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.RatingVisible, Mode=OneWay}" Text="{x:Bind RatingText, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorCautionBrush}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="18" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.RatingVisible, Mode=OneWay}" Text="{x:Bind RatingText, Mode=OneWay}" Foreground="{ThemeResource RatingBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>

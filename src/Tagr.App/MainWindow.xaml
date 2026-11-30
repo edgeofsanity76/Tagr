@@ -41,7 +41,7 @@
 
         <!-- Status bar: analysis and lookup progress, whichever page is open -->
         <Border Grid.Row="3" Padding="16,4,16,6" MinHeight="30"
-                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                Background="{ThemeResource StatusBarBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
             <Grid ColumnSpacing="24">
                 <Grid.ColumnDefinitions>
@@ -109,7 +109,25 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{x:Bind Player.PositionText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" MinWidth="36" />
                     <Slider Grid.Column="1" Minimum="0" Maximum="{x:Bind Player.Duration, Mode=OneWay}" StepFrequency="1"
-                            Value="{x:Bind Player.Position, Mode=TwoWay}" IsThumbToolTipEnabled="False" VerticalAlignment="Center" />
+                            Value="{x:Bind Player.Position, Mode=TwoWay}" IsThumbToolTipEnabled="False" VerticalAlignment="Center"
+                            Visibility="{x:Bind Player.ShowSlider, Mode=OneWay}" />
+                    <!-- The song's waveform: the part already played is bright, a line marks where it is; click to jump -->
+                    <Grid Grid.Column="1" Height="44" Visibility="{x:Bind Player.HasWaveform, Mode=OneWay}" Background="Transparent"
+                          PointerPressed="Waveform_PointerPressed" PointerMoved="Waveform_PointerMoved" PointerReleased="Waveform_PointerReleased"
+                          ToolTipService.ToolTip="Click to jump to that point">
+                        <Image Source="{x:Bind Player.Waveform, Mode=OneWay}" Stretch="Fill" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="{x:Bind Player.PlayedWidth, Mode=OneWay}" />
+                                <ColumnDefinition Width="{x:Bind Player.RemainingWidth, Mode=OneWay}" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="1" Background="{ThemeResource LayerFillColorDefaultBrush}" Opacity="0.75"
+                                    BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="2,0,0,0" />
+                        </Grid>
+                    </Grid>
+                    <TextBlock Grid.Column="1" Text="Analyzing…" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.5"
+                               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-14,0,0"
+                               Visibility="{x:Bind Player.IsAnalyzing, Mode=OneWay}" />
                     <TextBlock Grid.Column="2" Text="{x:Bind Player.DurationText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" MinWidth="36" />
                 </Grid>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="{x:Bind Layout.WideOnly, Mode=OneWay}">

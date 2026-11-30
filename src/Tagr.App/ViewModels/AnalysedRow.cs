@@ -100,8 +100,10 @@ public abstract class AnalysedRow : ObservableObject
     /// <summary>The song's waveform overview, drawn like rekordbox's (blue, whiter where there's more treble).</summary>
     public ImageSource? Waveform => _waveform ??= _analysis is { Preview.Length: > 0 } a ? Draw(a.Preview) : null;
 
-    private static WriteableBitmap Draw(byte[] preview)
+    public static WriteableBitmap Draw(byte[] preview, int width = WaveformWidth, int heightPx = WaveformHeight)
     {
+        var WaveformWidth = width;
+        var WaveformHeight = heightPx;
         var bitmap = new WriteableBitmap(WaveformWidth, WaveformHeight);
         var pixels = new byte[WaveformWidth * WaveformHeight * 4]; // BGRA, premultiplied; transparent background
         for (var x = 0; x < WaveformWidth; x++)

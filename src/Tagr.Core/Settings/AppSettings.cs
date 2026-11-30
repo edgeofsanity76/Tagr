@@ -17,6 +17,9 @@ public sealed class AppSettings
     /// <summary>Use the slower, more thorough tempo detection for every analysis.</summary>
     public bool DetailedAnalysis { get; set; } = true;
 
+    /// <summary>Analyze a song when it is played and has no waveform yet.</summary>
+    public bool AnalyzeWhenPlayed { get; set; } = true;
+
     /// <summary>When scanning or looking up: "Ask", "Always" (also analyse) or "Never".</summary>
     public string AnalyseWhenScanning { get; set; } = "Ask";
 

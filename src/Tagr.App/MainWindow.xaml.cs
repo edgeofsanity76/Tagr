@@ -26,6 +26,32 @@ public sealed partial class MainWindow : Window
     public ViewModels.ReviewViewModel Review => App.Review;
     public ViewModels.RatingService Ratings => App.Ratings;
 
+    private bool _seeking;
+
+    private void Waveform_PointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        _seeking = true;
+        ((UIElement)sender).CapturePointer(e.Pointer);
+        Seek(sender, e);
+    }
+
+    private void Waveform_PointerMoved(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (_seeking) Seek(sender, e);
+    }
+
+    private void Waveform_PointerReleased(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        _seeking = false;
+        ((UIElement)sender).ReleasePointerCapture(e.Pointer);
+    }
+
+    private void Seek(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        var element = (FrameworkElement)sender;
+        if (element.ActualWidth > 0) Player.SeekTo(e.GetCurrentPoint(element).Position.X / element.ActualWidth);
+    }
+
     private void StopAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Stop();
     private void ResumeAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Resume();
     private void StopLookup_Click(object sender, RoutedEventArgs e) => Review.Cancel();
