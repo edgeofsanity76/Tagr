@@ -1,0 +1,115 @@
+using System.Buffers.Binary;
+using System.Text;
+using Tagr.Core.Audio;
+
+namespace Tagr.Core.Rekordbox;
+
+/// <summary>
+/// Writes the per-track analysis files Pioneer players read (ANLZ0000.DAT and ANLZ0000.EXT), as documented by Deep
+/// Symmetry's crate-digger. Big-endian. A "PMAI" header, then tagged sections: four-character code, header length,
+/// total length, then the section's own fields and data.
+/// .DAT: PPTH (song path), PVBR (seek index), PQTZ (beatgrid, only when the tempo is confident), PWAV and PWV2
+/// (preview waveforms), PCOB x2 (empty hot cue and memory cue lists).
+/// .EXT: PPTH, PWV3 (detail waveform), PCOB x2, PWV5 (colour detail waveform).
+/// </summary>
+public static class AnlzWriter
+{
+    public static byte[] Dat(string devicePath, TrackAnalysis analysis)
+    {
+        var sections = new List<byte[]>
+        {
+            Path(devicePath),
+            Section("PVBR", Be32(0), analysis.SeekIndex.SelectMany(Be32).ToArray()),
+        };
+        if (analysis.Tempo is { IsConfident: true } tempo) sections.Add(BeatGrid(tempo, analysis.Duration.TotalSeconds));
+        sections.Add(Section("PWAV", [.. Be32((uint)analysis.Preview.Length), .. Be32(0x0001_0000)], analysis.Preview));
+        sections.Add(Section("PWV2", [.. Be32((uint)analysis.TinyPreview.Length), .. Be32(0x0001_0000)], analysis.TinyPreview));
+        sections.Add(CueList(hotCues: true));
+        sections.Add(CueList(hotCues: false));
+        return File(sections);
+    }
+
+    public static byte[] Ext(string devicePath, TrackAnalysis analysis)
+    {
+        var colour = analysis.ColorDetail.SelectMany(v => new[] { (byte)(v >> 8), (byte)v }).ToArray();
+        return File(
+        [
+            Path(devicePath),
+            Section("PWV3", [.. Be32(1), .. Be32((uint)analysis.Detail.Length), .. Be32(0x0096_0000)], analysis.Detail),
+            CueList(hotCues: true),
+            CueList(hotCues: false),
+            Section("PWV5", [.. Be32(2), .. Be32((uint)analysis.ColorDetail.Length), .. Be32(0x0096_0305)], colour),
+        ]);
+    }
+
+    /// <summary>
+    /// Beatgrid: u4 0, u4 0x00080000, u4 beat count, then per beat u2 position in bar (1-4), u2 BPM × 100, u4 time in ms.
+    /// </summary>
+    public static byte[] BeatGrid(TempoResult tempo, double durationSeconds)
+    {
+        var tempo100 = (ushort)Math.Round(tempo.Bpm * 100);
+        var beats = TempoDetector.Grid(tempo, durationSeconds).ToList();
+        var body = new byte[beats.Count * 8];
+        for (var i = 0; i < beats.Count; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(body.AsSpan(i * 8), (ushort)beats[i].BeatInBar);
+            BinaryPrimitives.WriteUInt16BigEndian(body.AsSpan(i * 8 + 2), tempo100);
+            BinaryPrimitives.WriteUInt32BigEndian(body.AsSpan(i * 8 + 4), (uint)Math.Round(beats[i].Seconds * 1000));
+        }
+        return Section("PQTZ", [.. Be32(0), .. Be32(0x0008_0000), .. Be32((uint)beats.Count)], body);
+    }
+
+    /// <summary>Song path on the drive: u4 length in bytes (including the 2-byte terminator), then UTF-16BE text and 00 00.</summary>
+    private static byte[] Path(string devicePath)
+    {
+        var text = Encoding.BigEndianUnicode.GetBytes(devicePath);
+        byte[] body = [.. text, 0, 0];
+        return Section("PPTH", Be32((uint)body.Length), body);
+    }
+
+    /// <summary>An empty cue list: u4 type (1 hot cues, 0 memory cues), u2 unknown, u2 count 0, u4 memory count.</summary>
+    private static byte[] CueList(bool hotCues) =>
+        Section("PCOB", [.. Be32(hotCues ? 1u : 0u), 0, 0, 0, 0, .. Be32(0)], []);
+
+    private static byte[] Section(string fourcc, byte[] fields, byte[] body)
+    {
+        var headerLength = 12 + fields.Length;
+        var result = new byte[headerLength + body.Length];
+        Encoding.ASCII.GetBytes(fourcc).CopyTo(result, 0);
+        BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(4), (uint)headerLength);
+        BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(8), (uint)result.Length);
+        fields.CopyTo(result, 12);
+        body.CopyTo(result, headerLength);
+        return result;
+    }
+
+    /// <summary>"PMAI" header (28 bytes: magic, header length, file length, then the constants rekordbox writes), then the sections.</summary>
+    private static byte[] File(IEnumerable<byte[]> sections)
+    {
+        var body = sections.SelectMany(s => s).ToArray();
+        var file = new byte[28 + body.Length];
+        Encoding.ASCII.GetBytes("PMAI").CopyTo(file, 0);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(4), 28);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(8), (uint)file.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(12), 1);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(16), 0x0001_0000);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(20), 0x0001_0000);
+        body.CopyTo(file, 28);
+        return file;
+    }
+
+    /// <summary>Where the analysis files go: /PIONEER/USBANLZ/Pxxx/xxxxxxxx/ANLZ0000, from a hash of the song's path.</summary>
+    public static string FolderFor(string devicePath)
+    {
+        var hash = 2166136261u;
+        foreach (var c in devicePath) { hash ^= c; hash *= 16777619u; }
+        return $"/PIONEER/USBANLZ/P{(hash >> 20) & 0xFFF:X3}/{hash:X8}";
+    }
+
+    private static byte[] Be32(uint value)
+    {
+        var b = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(b, value);
+        return b;
+    }
+}

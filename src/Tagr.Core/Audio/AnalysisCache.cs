@@ -1,0 +1,95 @@
+namespace Tagr.Core.Audio;
+
+/// <summary>
+/// Keeps track analyses in %LocalAppData%\Tagr\analysis so a song is only analysed once. An entry is reused only while
+/// the file's size and modified time are unchanged.
+/// </summary>
+public sealed class AnalysisCache(string? folder = null)
+{
+    private const int Version = 1;
+
+    public string Folder { get; } = folder ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tagr", "analysis");
+
+    public TrackAnalysis GetOrAnalyze(string audioPath, CancellationToken cancellationToken = default)
+    {
+        var info = new FileInfo(audioPath);
+        var key = Key(info);
+        var file = Path.Combine(Folder, key + ".bin");
+        if (TryRead(file) is { } cached) return cached;
+
+        var analysis = TrackAnalyzer.Analyze(audioPath, cancellationToken);
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            Write(file, analysis);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The cache only saves time.
+        }
+        return analysis;
+    }
+
+    private static string Key(FileInfo info)
+    {
+        var text = $"{info.FullName.ToLowerInvariant()}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{Version}";
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text));
+        return Convert.ToHexString(hash, 0, 16);
+    }
+
+    private static void Write(string file, TrackAnalysis a)
+    {
+        using var w = new BinaryWriter(File.Create(file));
+        w.Write(Version);
+        w.Write(a.Duration.Ticks);
+        w.Write(a.Tempo is not null);
+        if (a.Tempo is { } t)
+        {
+            w.Write(t.Bpm); w.Write(t.FirstBeatSeconds); w.Write(t.DownbeatOffset); w.Write(t.Confidence);
+            w.Write(t.Margin); w.Write(t.DoubleFit); w.Write(t.Contrast);
+        }
+        Bytes(w, a.Detail);
+        w.Write(a.ColorDetail.Length);
+        foreach (var v in a.ColorDetail) w.Write(v);
+        Bytes(w, a.Preview);
+        Bytes(w, a.TinyPreview);
+        w.Write(a.SeekIndex.Length);
+        foreach (var v in a.SeekIndex) w.Write(v);
+    }
+
+    private static TrackAnalysis? TryRead(string file)
+    {
+        try
+        {
+            if (!File.Exists(file)) return null;
+            using var r = new BinaryReader(File.OpenRead(file));
+            if (r.ReadInt32() != Version) return null;
+            var duration = TimeSpan.FromTicks(r.ReadInt64());
+            TempoResult? tempo = null;
+            if (r.ReadBoolean())
+                tempo = new TempoResult(r.ReadDouble(), r.ReadDouble(), r.ReadInt32(), r.ReadDouble())
+                {
+                    Margin = r.ReadDouble(), DoubleFit = r.ReadDouble(), Contrast = r.ReadDouble(),
+                };
+            var detail = Bytes(r);
+            var color = new ushort[r.ReadInt32()];
+            for (var i = 0; i < color.Length; i++) color[i] = r.ReadUInt16();
+            var preview = Bytes(r);
+            var tiny = Bytes(r);
+            var seek = new uint[r.ReadInt32()];
+            for (var i = 0; i < seek.Length; i++) seek[i] = r.ReadUInt32();
+            return new TrackAnalysis
+            {
+                Duration = duration, Tempo = tempo, Detail = detail, ColorDetail = color, Preview = preview, TinyPreview = tiny, SeekIndex = seek,
+            };
+        }
+        catch (Exception ex) when (ex is IOException or EndOfStreamException or UnauthorizedAccessException)
+        {
+            return null; // unreadable entry: analyse again
+        }
+    }
+
+    private static void Bytes(BinaryWriter w, byte[] b) { w.Write(b.Length); w.Write(b); }
+    private static byte[] Bytes(BinaryReader r) => r.ReadBytes(r.ReadInt32());
+}

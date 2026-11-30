@@ -204,7 +204,7 @@ public sealed partial class PlaylistsPage : Page
                        (existing
                            ? "⚠ This drive already has a rekordbox export. It will be REPLACED by this playlist (songs already in Contents are kept). Use a spare drive if you want to keep it.\n\n"
                            : "") +
-                       "This is an early version: there are no waveforms or beatgrids yet. Try it on a spare drive first.",
+                       "Each song is analysed for waveforms, and gets a beatgrid and BPM when its beat is clear (songs analysed before are quick). Try it on a spare drive first.",
             },
             PrimaryButtonText = existing ? "Replace and export" : "Export",
             CloseButtonText = "Cancel",

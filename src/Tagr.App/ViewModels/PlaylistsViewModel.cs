@@ -378,8 +378,8 @@ public sealed class PlaylistsViewModel : ObservableObject
             var playlist = new Tagr.Core.Rekordbox.UsbPlaylist(SafeName, Rows.Select(r => r.Track.Track).ToList());
             var progress = new Progress<(int Done, int Total, string Step)>(p =>
                 StatusText = p.Done < p.Total ? $"{p.Step}… {p.Done:N0} of {p.Total:N0}" : $"{p.Step}…");
-            var result = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExportAsync(driveRoot, [playlist], progress, _cts.Token));
-            StatusText = $"Exported \"{SafeName}\" to {driveRoot}: {result.Tracks:N0} songs ({result.Copied:N0} copied, the rest were already there). " +
+            var result = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExportAsync(driveRoot, [playlist], progress, _cts.Token, App.Analysis, App.Settings.MaxParallelism));
+            StatusText = $"Exported \"{SafeName}\" to {driveRoot}: {result.Tracks:N0} songs ({result.Copied:N0} copied, the rest were already there), waveforms for {result.Analysed:N0}, beatgrid and BPM for {result.WithBeatgrid:N0} (the others had no clear enough beat). " +
                          "Eject the drive safely before unplugging it.";
         }
         catch (OperationCanceledException)

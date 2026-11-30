@@ -5,7 +5,17 @@ namespace Tagr.Core.Rekordbox;
 /// <summary>A playlist to put on the drive.</summary>
 public sealed record UsbPlaylist(string Name, IReadOnlyList<TrackFile> Tracks);
 
-public sealed record UsbExportResult(int Tracks, int Copied, int Playlists, string DatabasePath);
+public sealed record UsbExportResult(int Tracks, int Copied, int Playlists, string DatabasePath)
+{
+    /// <summary>Songs with analysis files (waveforms) written.</summary>
+    public int Analysed { get; init; }
+
+    /// <summary>Songs that got a beatgrid and BPM (the rest had no clear enough beat).</summary>
+    public int WithBeatgrid { get; init; }
+}
+
+/// <summary>What the database needs from a track's analysis.</summary>
+public sealed record UsbTrackAnalysis(string AnalyzePath, double? Bpm);
 
 /// <summary>
 /// Writes a rekordbox-style USB export that Pioneer players read: the songs under /Contents/Artist/Album/, and the
@@ -17,7 +27,9 @@ public static class RekordboxUsbExport
         string driveRoot,
         IReadOnlyList<UsbPlaylist> playlists,
         IProgress<(int Done, int Total, string Step)>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Audio.AnalysisCache? analysisCache = null,
+        int maxParallelism = 4)
     {
         var tracks = playlists.SelectMany(p => p.Tracks)
             .Where(t => !t.HasError)
@@ -39,15 +51,51 @@ public static class RekordboxUsbExport
             copied++;
         }
 
+        // Analysis files: waveforms for every song, and a beatgrid where the beat is clear. Analyses are cached,
+        // so songs exported before are quick.
+        var analysis = new Dictionary<string, UsbTrackAnalysis>(StringComparer.OrdinalIgnoreCase);
+        int analysed = 0, withGrid = 0;
+        if (analysisCache is not null)
+        {
+            var done = 0;
+            progress?.Report((0, plan.Count, "Analysing beats and waveforms"));
+            var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, maxParallelism), CancellationToken = cancellationToken };
+            await Parallel.ForEachAsync(plan, options, async (p, ct) =>
+            {
+                Audio.TrackAnalysis result;
+                try
+                {
+                    result = analysisCache.GetOrAnalyze(p.Track.Path, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    progress?.Report((Interlocked.Increment(ref done), plan.Count, "Analysing beats and waveforms"));
+                    return; // a file that can't be decoded just gets no analysis
+                }
+
+                var folder = AnlzWriter.FolderFor(p.DrivePath);
+                var target = Path.Combine(driveRoot, folder.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(target);
+                await File.WriteAllBytesAsync(Path.Combine(target, "ANLZ0000.DAT"), AnlzWriter.Dat(p.DrivePath, result), ct).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(Path.Combine(target, "ANLZ0000.EXT"), AnlzWriter.Ext(p.DrivePath, result), ct).ConfigureAwait(false);
+
+                var bpm = result.Tempo is { IsConfident: true } t ? t.Bpm : (double?)null;
+                lock (analysis) analysis[p.Track.Path] = new UsbTrackAnalysis(folder + "/ANLZ0000.DAT", bpm);
+                Interlocked.Increment(ref analysed);
+                if (bpm is not null) Interlocked.Increment(ref withGrid);
+                progress?.Report((Interlocked.Increment(ref done), plan.Count, "Analysing beats and waveforms"));
+            }).ConfigureAwait(false);
+        }
+
         progress?.Report((plan.Count, plan.Count, "Writing the rekordbox database"));
-        var pdb = BuildDatabase(plan, playlists, DateTime.Now);
+        var pdb = BuildDatabase(plan, playlists, DateTime.Now, analysis);
         var dbPath = Path.Combine(driveRoot, "PIONEER", "rekordbox", "export.pdb");
         Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
         var temp = dbPath + ".tmp";
         await File.WriteAllBytesAsync(temp, pdb, cancellationToken).ConfigureAwait(false);
         File.Move(temp, dbPath, overwrite: true);
 
-        return new UsbExportResult(plan.Count, copied, playlists.Count, dbPath);
+        return new UsbExportResult(plan.Count, copied, playlists.Count, dbPath) { Analysed = analysed, WithBeatgrid = withGrid };
     }
 
     /// <summary>Where each song goes on the drive, and its audio details.</summary>
@@ -91,7 +139,8 @@ public static class RekordboxUsbExport
     }
 
     /// <summary>Builds export.pdb for the planned tracks and playlists.</summary>
-    public static byte[] BuildDatabase(IReadOnlyList<PlannedTrack> plan, IReadOnlyList<UsbPlaylist> playlists, DateTime now)
+    public static byte[] BuildDatabase(IReadOnlyList<PlannedTrack> plan, IReadOnlyList<UsbPlaylist> playlists, DateTime now,
+        IReadOnlyDictionary<string, UsbTrackAnalysis>? analysis = null)
     {
         var db = new PdbWriter();
         var artists = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
@@ -155,6 +204,9 @@ public static class RekordboxUsbExport
                 FileSize = p.FileSize,
                 FilePath = p.DrivePath,
                 DateAdded = date,
+                AnalyzePath = analysis?.GetValueOrDefault(p.Track.Path)?.AnalyzePath ?? "",
+                AnalyzeDate = analysis?.ContainsKey(p.Track.Path) == true ? date : "",
+                Tempo = analysis?.GetValueOrDefault(p.Track.Path)?.Bpm is { } bpm ? (uint)Math.Round(bpm * 100) : 0,
             };
             trackIds[p.Track.Path] = row.Id;
             db.Add(PdbTable.Tracks, i => PdbRows.Track(row, i));
