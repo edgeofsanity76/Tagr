@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
     public ViewModels.PlayerViewModel Player => App.Player;
     public ViewModels.AnalysisService Analysis => App.AnalysisService;
     public ViewModels.ReviewViewModel Review => App.Review;
+    public ViewModels.RatingService Ratings => App.Ratings;
 
     private void StopAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Stop();
     private void ResumeAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Resume();

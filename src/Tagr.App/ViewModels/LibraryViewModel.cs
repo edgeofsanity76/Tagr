@@ -242,6 +242,10 @@ public sealed class LibraryViewModel : ObservableObject
     private readonly Dictionary<string, TrackRow> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private bool _listening;
 
+    /// <summary>The songs of the last analysis run, whose ratings are looked up when it finishes.</summary>
+    private List<TrackFile> LastAnalysed() =>
+        App.AnalysisService.LastRun.Select(p => _byPath.GetValueOrDefault(p)?.File).OfType<TrackFile>().ToList();
+
     private void ShowCachedAnalysis()
     {
         var service = App.AnalysisService;
@@ -256,6 +260,16 @@ public sealed class LibraryViewModel : ObservableObject
                 App.Review.ApplyAnalysis(results);
                 if (Filter.Estimated || Filter.NotAnalysed || !double.IsNaN(Filter.MinBpm) || !double.IsNaN(Filter.MaxBpm)) ApplyFilter(); // results may change what matches
             };
+            App.Ratings.Changed += (_, ratings) =>
+            {
+                foreach (var (path, r) in ratings)
+                    if (_byPath.TryGetValue(path, out var row) && row.File.Current.Rating is null) row.Rating = r;
+                App.Review.ApplyRatings(ratings);
+                App.Playlists.ApplyRatings(ratings);
+                App.ManualPlaylists.ApplyRatings(ratings);
+            };
+            // Analyzing also looks up each song's popularity rating.
+            service.Finished += (_, _) => _ = App.Ratings.FetchAsync(LastAnalysed());
             service.StatesChanged += (_, states) =>
             {
                 foreach (var (path, state) in states)
@@ -267,6 +281,7 @@ public sealed class LibraryViewModel : ObservableObject
             _listening = true;
         }
         service.LoadCached(_all.Where(r => !r.File.HasError).Select(r => r.File.Path).ToList());
+        App.Ratings.LoadCached(_all.Where(r => !r.File.HasError).Select(r => r.File).ToList());
     }
 
     private void SetTracks(IReadOnlyList<TrackFile> tracks)
@@ -319,7 +334,7 @@ public sealed class LibraryViewModel : ObservableObject
         "Year" => r.File.Current.Year ?? 0, "Track" => r.File.Current.TrackNumber ?? 0, "Disc" => r.File.Extra?.Disc ?? 0,
         "Composer" => r.Composer, "Comment" => r.Comment, "Bpm" => r.Analysis?.Bpm ?? 0, "Key" => r.Analysis?.Camelot ?? "",
         "Duration" => r.File.Duration ?? TimeSpan.Zero, "Bitrate" => r.File.Extra?.Bitrate ?? 0, "FileName" => r.FileName,
-        "Folder" => r.Folder, "Added" => r.File.Extra?.Added ?? DateTime.MinValue, "Status" => r.MissingCount,
+        "Folder" => r.Folder, "Added" => r.File.Extra?.Added ?? DateTime.MinValue, "Status" => r.MissingCount, "Rating" => (int)(r.Rating ?? 0),
         _ => r.Title,
     };
 

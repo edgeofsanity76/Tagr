@@ -62,6 +62,9 @@ public sealed class AnalysisService : ObservableObject
     public bool CanResume => !IsRunning && _jobs.CanResume(_results.ContainsKey);
 
     private readonly AnalysisJobs _jobs = new();
+
+    /// <summary>The songs of the run that finished last.</summary>
+    public IReadOnlyList<string> LastRun { get; private set; } = [];
     private ConcurrentQueue<string>? _queue;
     private string _current = "";
 
@@ -192,6 +195,7 @@ public sealed class AnalysisService : ObservableObject
                         Finish();
                         if (cts.IsCancellationRequested) return;
                         if (!queue.IsEmpty) { Run(queue.ToList()); return; } // songs added just as the workers finished
+                        LastRun = _jobs.Current;
                         _jobs.Finish();
                         Finished?.Invoke(this, EventArgs.Empty);
                     });

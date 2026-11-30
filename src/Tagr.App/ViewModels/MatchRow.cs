@@ -53,6 +53,7 @@ public sealed class MatchRow : AnalysedRow
         // releases differ are ticked but stay under Needs your decision; weak matches wait for you to tick them.
         Analysis = App.AnalysisService.Get(result.Track.Path);
         State = App.AnalysisService.GetState(result.Track.Path);
+        Rating = App.Ratings.Get(result.Track.Path) ?? result.Track.Current.Rating;
 
         // Tagr's own pick is ticked; Apply writes it if it changes anything (including a BPM analysed later).
         _isAccepted = result.Status == MatchStatus.Confident;
@@ -162,8 +163,13 @@ public sealed class MatchRow : AnalysedRow
     public TagData? Proposed => WithBpm(MatchedTags is { } m ? _edits.ApplyTo(m) : HasEdits ? _edits.ApplyTo(Track.Current) : null);
 
     // The detected tempo goes in the BPM tag too (whole beats, as ID3 stores it).
-    private TagData? WithBpm(TagData? tags) =>
-        tags is not null && Analysis?.Bpm is { } bpm ? tags with { Bpm = (uint)Math.Round(bpm) } : tags;
+    private TagData? WithBpm(TagData? tags)
+    {
+        if (tags is null) return null;
+        if (Analysis?.Bpm is { } bpm) tags = tags with { Bpm = (uint)Math.Round(bpm) };
+        if (App.Ratings.Get(Track.Path) is { } stars) tags = tags with { Rating = stars };
+        return tags;
+    }
 
     protected override void OnAnalysisChanged() => RaiseProposalChanged();
 

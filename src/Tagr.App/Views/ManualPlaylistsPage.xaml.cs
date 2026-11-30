@@ -20,8 +20,19 @@ public sealed partial class ManualPlaylistsPage : Page
 
     public ManualPlaylistsViewModel ViewModel => App.ManualPlaylists;
 
-    private void New_Click(object sender, RoutedEventArgs e) => ViewModel.New();
-    private async void Rename_Click(object sender, RoutedEventArgs e) { if (ViewModel.Selected is { } p) await _commands.RenameAsync(p.Name); }
+    private async void New_Click(object sender, RoutedEventArgs e)
+    {
+        if (await PlaylistDialog.AskAsync(XamlRoot, "Create playlist", "Create", "New playlist", "") is { } answer)
+            ViewModel.New(answer.Name, answer.Description);
+    }
+    // Rename, and edit the description.
+    private async void Rename_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Selected is not { } p) return;
+        if (await PlaylistDialog.AskAsync(XamlRoot, "Edit playlist", "Save", p.Name, ViewModel.Description) is not { } answer) return;
+        ViewModel.Description = answer.Description;
+        if (answer.Name != p.Name) await _commands.RenameToAsync(p.Name, answer.Name);
+    }
     private async void Delete_Click(object sender, RoutedEventArgs e) { if (ViewModel.Selected is { } p) await _commands.DeleteAsync(p.Name); }
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
     private void Clear_Click(object sender, RoutedEventArgs e) => ViewModel.Clear();

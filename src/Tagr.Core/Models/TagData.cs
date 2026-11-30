@@ -14,6 +14,9 @@ public sealed record TagData
     /// <summary>Tempo (TBPM), whole beats per minute as ID3 stores it.</summary>
     public uint? Bpm { get; init; }
 
+    /// <summary>Star rating 1–5 (POPM), or null for none.</summary>
+    public byte? Rating { get; init; }
+
     public static TagData Empty { get; } = new();
 
     /// <summary>Names of the important tags that have no value.</summary>

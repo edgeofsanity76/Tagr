@@ -75,6 +75,14 @@ public partial class App : Application
     /// <summary>Beat and waveform analyses, cached in %LocalAppData%\Tagr\analysis.</summary>
     public static Tagr.Core.Audio.AnalysisCache Analysis { get; } = new();
 
+    /// <summary>Song popularity (Deezer rank), cached in %LocalAppData%\Tagr\popularity.json.</summary>
+    public static DeezerPopularity Popularity { get; } = new(Http);
+
+    private static RatingService? _ratings;
+
+    /// <summary>Star ratings from popularity (created on the UI thread when first used).</summary>
+    public static RatingService Ratings => _ratings ??= new();
+
     public static LibraryViewModel Library { get; } = new();
 
     public static ReviewViewModel Review { get; } = new();

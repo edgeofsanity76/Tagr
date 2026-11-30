@@ -31,6 +31,7 @@ public sealed class LibraryColumns : ObservableObject
         new("Folder", "Folder", false),
         new("Waveform", "Waveform", true),
         new("Added", "Added", false),
+        new("Rating", "Rating", true),
     ];
 
     // Declared after All: static fields initialise in order and the constructor reads All.
@@ -102,6 +103,8 @@ public sealed class LibraryColumns : ObservableObject
     public Visibility FolderVisible => IsShown("Folder") ? Visibility.Visible : Visibility.Collapsed;
     public GridLength WaveformWidth => IsShown("Waveform") ? new GridLength(130) : new GridLength(0);
     public Visibility WaveformVisible => IsShown("Waveform") ? Visibility.Visible : Visibility.Collapsed;
+    public GridLength RatingWidth => IsShown("Rating") ? new GridLength(96) : new GridLength(0);
+    public Visibility RatingVisible => IsShown("Rating") ? Visibility.Visible : Visibility.Collapsed;
     public GridLength AddedWidth => IsShown("Added") ? new GridLength(92) : new GridLength(0);
     public Visibility AddedVisible => IsShown("Added") ? Visibility.Visible : Visibility.Collapsed;
 }

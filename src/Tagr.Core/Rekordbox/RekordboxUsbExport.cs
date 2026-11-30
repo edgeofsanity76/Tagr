@@ -278,6 +278,7 @@ public static class RekordboxUsbExport
                 AnalyzeDate = analysis?.ContainsKey(p.Track.Path) == true ? date : "",
                 Tempo = analysis?.GetValueOrDefault(p.Track.Path)?.Bpm is { } bpm ? (uint)Math.Round(bpm * 100) : 0,
                 KeyId = Key(analysis?.GetValueOrDefault(p.Track.Path)?.Key),
+                Rating = tags.Rating ?? 0,
             };
             trackIds[p.Track.Path] = row.Id;
             db.Add(PdbTable.Tracks, i => PdbRows.Track(row, i));

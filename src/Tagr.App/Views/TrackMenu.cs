@@ -65,7 +65,7 @@ internal static class TrackMenu
         var saved = App.ManualPlaylists.SavedPlaylists;
         if (saved.Count > 0) items.Add(new MenuFlyoutSeparator());
         foreach (var p in saved)
-            items.Add(Item(p.Name, "", async () => await App.ManualPlaylists.AddToSavedAsync(p, tracks), tracks.Count > 0));
+            items.Add(Item($"{p.Name} · {p.Summary}", "", async () => await App.ManualPlaylists.AddToSavedAsync(p, tracks), tracks.Count > 0));
     }
 
     private static MenuFlyout Build(XamlRoot root, List<TrackFile> tracks, Action? remove, bool showInLibrary)
@@ -105,18 +105,8 @@ internal static class TrackMenu
 
     private static async Task NewPlaylistAsync(XamlRoot root, List<TrackFile> tracks)
     {
-        var box = new TextBox { PlaceholderText = "Name", Text = "New playlist", SelectionStart = 0, SelectionLength = 12 };
-        var dialog = new ContentDialog
-        {
-            Title = "Create playlist",
-            Content = box,
-            PrimaryButtonText = "Create",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = root,
-        };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        App.ManualPlaylists.New(box.Text);
+        if (await PlaylistDialog.AskAsync(root, "Create playlist", "Create", "New playlist", "") is not { } answer) return;
+        App.ManualPlaylists.New(answer.Name, answer.Description);
         App.ManualPlaylists.Add(tracks);
     }
 

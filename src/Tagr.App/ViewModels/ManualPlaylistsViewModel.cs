@@ -11,7 +11,7 @@ namespace Tagr.App.ViewModels;
 public sealed class SavedPlaylistItem(SavedPlaylist playlist)
 {
     public SavedPlaylist Playlist { get; } = playlist;
-    public string Label => $"{Playlist.Name} ({Playlist.Songs:N0})";
+    public string Label => Playlist.Name + Environment.NewLine + Playlist.Summary;
     public override string ToString() => Label;
 }
 
@@ -49,7 +49,7 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
     public bool HasSelection => _savedAs is not null;
 
     /// <summary>Starts a new, empty playlist with a name that isn't taken.</summary>
-    public void New(string? baseName = null)
+    public void New(string? baseName = null, string description = "")
     {
         var first = string.IsNullOrWhiteSpace(baseName) ? "New playlist" : PlaylistStore.SafeName(baseName.Trim());
         var name = first;
@@ -57,8 +57,9 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
         Loading = true;
         Rows.Clear();
         PlaylistName = name;
+        Description = description;
         Loading = false;
-        Store.Save(name, Array.Empty<RankedTrack>());
+        Store.Save(name, Array.Empty<RankedTrack>(), description);
         _savedAs = name;
         Refresh(selectName: name);
     }
@@ -94,7 +95,7 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
         var all = existing.Concat(added).Select(t => new RankedTrack(t, 0, "", PlaylistBuilder.OriginalYear(t, App.Settings.LibraryFolders, year)));
         try
         {
-            Store.Save(playlist.Name, all);
+            Store.Save(playlist.Name, all, PlaylistStore.ReadDescription(playlist.Path));
             StatusText = $"Added {added.Count:N0} to {playlist.Name}";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -102,6 +103,14 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
             StatusText = $"Couldn't save: {ex.Message}";
         }
         Refresh(selectName: _savedAs);
+    }
+
+    /// <summary>Re-reads the list's counts and times after the open playlist was saved, keeping the selection.</summary>
+    private void RefreshItems()
+    {
+        _items = null;
+        OnPropertyChanged(nameof(Items));
+        OnPropertyChanged(nameof(SelectedItem));
     }
 
     public override void RenameSaved(string oldName, string newName)
@@ -164,7 +173,9 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
         if (_savedAs is null) return;
         try
         {
-            Store.Save(_savedAs, Rows.Select(r => r.Track));
+            Store.Save(_savedAs, Rows.Select(r => r.Track), Description);
+            OnPropertyChanged(nameof(SavedPlaylists));
+            RefreshItems();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

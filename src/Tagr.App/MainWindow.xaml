@@ -54,6 +54,7 @@
                     <TextBlock Text="{x:Bind Analysis.CurrentSong, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" VerticalAlignment="Center"
                                MaxWidth="320" TextTrimming="CharacterEllipsis" />
                     <HyperlinkButton Content="Stop" Padding="4,0" Click="StopAnalysis_Click" Visibility="{x:Bind Analysis.IsRunning, Mode=OneWay}" ToolTipService.ToolTip="Stop analyzing (Resume carries on later)" />
+                    <TextBlock Text="{x:Bind Ratings.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" VerticalAlignment="Center" />
                     <HyperlinkButton Content="Resume" Padding="4,0" Click="ResumeAnalysis_Click" Visibility="{x:Bind Analysis.CanResume, Mode=OneWay}" ToolTipService.ToolTip="Carry on the stopped analysis" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Right">

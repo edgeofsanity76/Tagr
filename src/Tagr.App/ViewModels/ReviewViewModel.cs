@@ -413,6 +413,7 @@ public sealed class ReviewViewModel : ObservableObject
         {
             await service.MatchAsync(tracks, App.Settings.MaxParallelism, progress, _cts.Token, _incoming.Enqueue);
             FlushIncoming();
+            await App.Ratings.FetchAsync(tracks, _cts.Token); // popularity stars go in with the matches
             StatusText = $"{Count(ReviewSection.Ready):N0} ready · {Count(ReviewSection.NoMatch):N0} no changes";
         }
         catch (OperationCanceledException)
@@ -519,13 +520,17 @@ public sealed class ReviewViewModel : ObservableObject
 
         // Auto-update: write the BPM tags once the analysis has finished.
         if (AutoUpdate && !App.AnalysisService.IsRunning)
-            await WriteBpmAsync(tracks); // everything was analysed already
+        {
+            await App.Ratings.FetchAsync(tracks); // everything was analysed already
+            await WriteBpmAsync(tracks);
+        }
         else if (AutoUpdate)
         {
-            void OnFinished(object? s, EventArgs e)
+            async void OnFinished(object? s, EventArgs e)
             {
                 App.AnalysisService.Finished -= OnFinished;
-                _ = WriteBpmAsync(tracks);
+                await App.Ratings.FetchAsync(tracks);
+                await WriteBpmAsync(tracks);
             }
             App.AnalysisService.Finished += OnFinished;
         }
@@ -540,7 +545,11 @@ public sealed class ReviewViewModel : ObservableObject
         var updates = tracks
             .Select(t => (Track: t, Bpm: App.AnalysisService.Get(t.Path)?.Bpm))
             .Where(x => x.Bpm is not null)
-            .Select(x => new TagUpdate(x.Track, x.Track.Current with { Bpm = (uint)Math.Round(x.Bpm!.Value) }))
+            .Select(x => new TagUpdate(x.Track, x.Track.Current with
+            {
+                Bpm = (uint)Math.Round(x.Bpm!.Value),
+                Rating = App.Ratings.Get(x.Track.Path) ?? x.Track.Current.Rating,
+            }))
             .Where(u => !TagWriter.Same(u.Track.Current, u.Target))
             .ToList();
         if (updates.Count == 0) { StatusText = "BPM already up to date"; return; }
@@ -575,6 +584,12 @@ public sealed class ReviewViewModel : ObservableObject
     {
         foreach (var (path, summary) in results)
             if (ByPath.TryGetValue(path, out var row)) row.Analysis = summary;
+    }
+
+    public void ApplyRatings(IReadOnlyDictionary<string, byte> ratings)
+    {
+        foreach (var (path, r) in ratings)
+            if (ByPath.TryGetValue(path, out var row)) row.Rating = r;
     }
 
     public void ApplyStates(IReadOnlyDictionary<string, AnalysisState> states)

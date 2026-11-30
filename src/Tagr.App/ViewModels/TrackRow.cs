@@ -12,6 +12,7 @@ public sealed class TrackRow : AnalysedRow
     public TrackRow(TrackFile file)
     {
         File = file;
+        Rating = file.Current.Rating ?? App.Ratings.Get(file.Path);
         var missing = file.Current.MissingFields();
 
         Title = file.Current.Title ?? file.ParsedName.Title;

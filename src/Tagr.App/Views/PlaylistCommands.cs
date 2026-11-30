@@ -28,7 +28,7 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         if (saved.Count > 0) items.Add(new MenuFlyoutSeparator());
         foreach (var p in saved)
         {
-            var sub = new MenuFlyoutSubItem { Text = $"{p.Name} ({p.Songs:N0})" };
+            var sub = new MenuFlyoutSubItem { Text = $"{p.Name} · {p.Summary}" };
             sub.Items.Add(Item("Open", "", async (_, _) => await vm.OpenAsync(p.Path, p.Name, addToCurrent: false)));
             sub.Items.Add(Item("Add", "", async (_, _) => await vm.OpenAsync(p.Path, p.Name, addToCurrent: true), vm.HasPlaylist));
             sub.Items.Add(Item("Play", "", async (_, _) => await PlayFileAsync(p.Path)));
@@ -41,8 +41,22 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
 
     public async Task SaveAsync()
     {
-        if (vm.IsSaved(vm.PlaylistName) && !await ConfirmAsync("Replace playlist?", $"Replace \"{vm.SafeName}\"?", "Replace")) return;
+        if (await PlaylistDialog.AskAsync(root(), "Save playlist", "Save", vm.PlaylistName, vm.Description) is not { } answer) return;
+        if (vm.IsSaved(answer.Name) && !await ConfirmAsync("Replace playlist?", $"Replace \"{PlaylistStore.SafeName(answer.Name)}\"?", "Replace")) return;
+        vm.PlaylistName = answer.Name;
+        vm.Description = answer.Description;
         vm.SaveCurrent();
+        App.ManualPlaylists.Refresh();
+    }
+
+    public async Task RenameToAsync(string name, string newName)
+    {
+        if (vm.IsSaved(newName) && !string.Equals(PlaylistStore.SafeName(newName), name, StringComparison.Ordinal))
+        {
+            await ConfirmAsync("Name in use", $"\"{newName}\" already exists.", null);
+            return;
+        }
+        vm.RenameSaved(name, newName);
     }
 
     public async Task RenameAsync(string name)

@@ -5,7 +5,20 @@ using Tagr.Core.Models;
 namespace Tagr.Core.Playlists;
 
 /// <summary>A playlist saved in Tagr's own folder.</summary>
-public sealed record SavedPlaylist(string Name, string Path, DateTime Modified, int Songs);
+public sealed record SavedPlaylist(string Name, string Path, DateTime Modified, int Songs, TimeSpan Length = default, string Description = "")
+{
+    /// <summary>For example "42 tracks · 2h 51m".</summary>
+    public string Summary
+    {
+        get
+        {
+            var tracks = Songs == 1 ? "1 track" : $"{Songs:N0} tracks";
+            if (Length <= TimeSpan.Zero) return tracks;
+            var time = Length.TotalHours >= 1 ? $"{(int)Length.TotalHours}h {Length.Minutes:00}m" : $"{Length.Minutes}m";
+            return $"{tracks} · {time}";
+        }
+    }
+}
 
 /// <summary>
 /// Keeps playlists as UTF-8 M3U files in %LocalAppData%\Tagr\playlists, so they can be reopened, renamed, deleted,
@@ -20,18 +33,29 @@ public sealed class PlaylistStore(string? folder = null)
     {
         if (!Directory.Exists(Folder)) return [];
         return Directory.EnumerateFiles(Folder, "*.m3u8")
-            .Select(p => new SavedPlaylist(System.IO.Path.GetFileNameWithoutExtension(p), p, File.GetLastWriteTime(p), CountSongs(p)))
+            .Select(Read)
             .OrderByDescending(p => p.Modified)
             .ToList();
     }
 
     /// <summary>Saves (or replaces) a playlist under <paramref name="name"/>. Returns the file path.</summary>
-    public string Save(string name, IEnumerable<RankedTrack> tracks)
+    public string Save(string name, IEnumerable<RankedTrack> tracks, string? description = null)
     {
         Directory.CreateDirectory(Folder);
         var path = PathFor(name);
-        File.WriteAllText(path, PlaylistWriter.ToM3u(tracks), new UTF8Encoding(false));
+        File.WriteAllText(path, PlaylistWriter.ToM3u(tracks, description), new UTF8Encoding(false));
         return path;
+    }
+
+    /// <summary>The description saved with a playlist file ("" if none).</summary>
+    public static string ReadDescription(string path)
+    {
+        try
+        {
+            var line = File.ReadLines(path).Take(3).FirstOrDefault(l => l.StartsWith("#DESCRIPTION:", StringComparison.Ordinal));
+            return line is null ? "" : line["#DESCRIPTION:".Length..].Replace("\\n", "\n");
+        }
+        catch (IOException) { return ""; }
     }
 
     public bool Exists(string name) => File.Exists(PathFor(name));
@@ -57,10 +81,31 @@ public sealed class PlaylistStore(string? folder = null)
         return cleaned.Length == 0 ? "Playlist" : cleaned;
     }
 
-    private static int CountSongs(string path)
+    /// <summary>Name, number of songs, total time (from the #EXTINF lengths) and description of a playlist file.</summary>
+    private static SavedPlaylist Read(string path)
     {
-        try { return File.ReadLines(path).Count(l => l.Length > 0 && !l.StartsWith('#')); }
-        catch (IOException) { return 0; }
+        int songs = 0, seconds = 0;
+        var description = "";
+        try
+        {
+            foreach (var line in File.ReadLines(path))
+            {
+                if (line.StartsWith("#EXTINF:", StringComparison.Ordinal))
+                {
+                    var comma = line.IndexOf(',');
+                    if (int.TryParse(line.AsSpan(8, (comma < 0 ? line.Length : comma) - 8), out var s) && s > 0) seconds += s;
+                }
+                else if (line.StartsWith("#DESCRIPTION:", StringComparison.Ordinal))
+                    description = line["#DESCRIPTION:".Length..].Replace("\\n", "\n");
+                else if (line.Length > 0 && !line.StartsWith('#'))
+                    songs++;
+            }
+        }
+        catch (IOException)
+        {
+        }
+        return new SavedPlaylist(System.IO.Path.GetFileNameWithoutExtension(path), path, File.GetLastWriteTime(path), songs,
+            TimeSpan.FromSeconds(seconds), description);
     }
 }
 

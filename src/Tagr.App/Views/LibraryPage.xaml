@@ -183,6 +183,8 @@
                                         </DropDownButton>
                                     </StackPanel>
                                 </Grid>
+                                <NumberBox Header="Min stars" PlaceholderText="Any" Minimum="1" Maximum="5" SpinButtonPlacementMode="Inline"
+                                           Value="{x:Bind ViewModel.Filter.MinStars, Mode=TwoWay}" ToolTipService.ToolTip="Only songs rated at least this many stars" />
                                 <CalendarDatePicker Header="Added since" PlaceholderText="Any date" HorizontalAlignment="Stretch" Date="{x:Bind ViewModel.Filter.AddedAfter, Mode=TwoWay}" />
                                 <StackPanel Orientation="Horizontal" Spacing="16">
                                     <CheckBox Content="Missing tags" IsChecked="{x:Bind ViewModel.Filter.Incomplete, Mode=TwoWay}" MinWidth="0" ToolTipService.ToolTip="Songs missing title, artist, album, year or genre" />
@@ -261,6 +263,7 @@
                         <ColumnDefinition Width="{x:Bind vm:LibraryColumns.Current.FolderWidth, Mode=OneWay}" />
                         <ColumnDefinition Width="{x:Bind vm:LibraryColumns.Current.WaveformWidth, Mode=OneWay}" />
                         <ColumnDefinition Width="{x:Bind vm:LibraryColumns.Current.AddedWidth, Mode=OneWay}" />
+                        <ColumnDefinition Width="{x:Bind vm:LibraryColumns.Current.RatingWidth, Mode=OneWay}" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="Title" Tag="Title" Tapped="Header_Tapped" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.TitleVisible, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="1" Text="Artist" Tag="Artist" Tapped="Header_Tapped" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.ArtistVisible, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
@@ -280,6 +283,7 @@
                     <TextBlock Grid.Column="15" Text="Folder" Tag="Folder" Tapped="Header_Tapped" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.FolderVisible, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="16" Text="Waveform" Tag="Waveform" Tapped="Header_Tapped" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.WaveformVisible, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="17" Text="Added" Tag="Added" Tapped="Header_Tapped" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.AddedVisible, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="18" Text="Rating" Tag="Rating" Tapped="Header_Tapped" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.RatingVisible, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
                 </Grid>
 
                 <ListView x:Name="Tracks" Grid.Row="1" Padding="0,4,0,4" SelectionMode="Extended" DoubleTapped="Tracks_DoubleTapped"
@@ -306,6 +310,7 @@
                                     <ColumnDefinition Width="{x:Bind vm:LibraryColumns.Current.FolderWidth, Mode=OneWay}" />
                                     <ColumnDefinition Width="{x:Bind vm:LibraryColumns.Current.WaveformWidth, Mode=OneWay}" />
                                     <ColumnDefinition Width="{x:Bind vm:LibraryColumns.Current.AddedWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind vm:LibraryColumns.Current.RatingWidth, Mode=OneWay}" />
                                 </Grid.ColumnDefinitions>
                                 <Grid Grid.Column="0" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.TitleVisible, Mode=OneWay}" ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
@@ -344,6 +349,7 @@
                                     <TextBlock Text="{x:Bind StateText, Mode=OneWay}" Visibility="{x:Bind ShowStateText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" VerticalAlignment="Center" />
                                 </Grid>
                                 <TextBlock Grid.Column="17" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.AddedVisible, Mode=OneWay}" Text="{x:Bind AddedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="18" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.RatingVisible, Mode=OneWay}" Text="{x:Bind RatingText, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorCautionBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>

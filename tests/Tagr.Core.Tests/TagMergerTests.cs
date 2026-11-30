@@ -95,4 +95,28 @@ public class TagMergerTests
 
         Assert.Equal(124u, merged.Bpm);
     }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 64)]
+    [InlineData(3, 128)]
+    [InlineData(4, 196)]
+    [InlineData(5, 255)]
+    public void Stars_round_trip_through_popm(byte stars, byte popm)
+    {
+        Assert.Equal(popm, Tagr.Core.Playlists.StarRating.ToPopm(stars));
+        Assert.Equal(stars, Tagr.Core.Playlists.StarRating.FromPopm(popm));
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(50_000, (byte)1)]
+    [InlineData(300_000, (byte)3)]
+    [InlineData(900_000, (byte)5)]
+    public void Popularity_becomes_stars(int rank, byte? stars) =>
+        Assert.Equal(stars, new Tagr.Core.Playlists.Popularity(rank, false).Stars);
+
+    [Fact]
+    public void Rating_counts_as_a_change() =>
+        Assert.False(TagWriter.Same(new TagData { Rating = 4 }, new TagData()));
 }

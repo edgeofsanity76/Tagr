@@ -20,6 +20,8 @@ public sealed record PdbTrack
     public uint FileSize { get; init; }
     /// <summary>BPM × 100 (0 when unknown).</summary>
     public uint Tempo { get; init; }
+    /// <summary>Stars 0–5.</summary>
+    public byte Rating { get; init; }
     /// <summary>Path on the USB drive, starting with "/" (for example "/Contents/Blur/Parklife/Parklife.mp3").</summary>
     public required string FilePath { get; init; }
     /// <summary>Path of the analysis file on the drive (for example "/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.DAT"), or empty.</summary>
@@ -99,7 +101,7 @@ public static class PdbRows
         U16(s, 84, t.DurationSeconds);
         U16(s, 86, 0x29);                     // always 0x29
         s[88] = 0;                            // color
-        s[89] = 0;                            // rating
+        s[89] = Math.Min(t.Rating, (byte)5);      // rating (stars)
         U16(s, 90, 1);                        // file type: 1 = MP3
         U16(s, 92, 0x0003);                   // offset-array marker
 

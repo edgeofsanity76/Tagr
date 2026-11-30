@@ -24,6 +24,7 @@ public sealed class LibraryFilter : ObservableObject
     private int _textField, _textOp;
     private string _text = "", _genres = "";
     private double _fromYear = double.NaN, _toYear = double.NaN, _minBpm = double.NaN, _maxBpm = double.NaN;
+    private double _minStars = double.NaN;
     private double _minMinutes = double.NaN, _maxMinutes = double.NaN, _minBitrate = double.NaN;
     private DateTimeOffset? _addedAfter;
     private bool _incomplete, _estimated, _notAnalysed;
@@ -47,6 +48,7 @@ public sealed class LibraryFilter : ObservableObject
     public double MinMinutes { get => _minMinutes; set => Set(ref _minMinutes, value); }
     public double MaxMinutes { get => _maxMinutes; set => Set(ref _maxMinutes, value); }
     public double MinBitrate { get => _minBitrate; set => Set(ref _minBitrate, value); }
+    public double MinStars { get => _minStars; set => Set(ref _minStars, value); }
     public DateTimeOffset? AddedAfter { get => _addedAfter; set => Set(ref _addedAfter, value); }
     public bool Incomplete { get => _incomplete; set => Set(ref _incomplete, value); }
     public bool Estimated { get => _estimated; set => Set(ref _estimated, value); }
@@ -72,6 +74,7 @@ public sealed class LibraryFilter : ObservableObject
             if (Split(_genres).Count > 0) chips.Add(new($"Genre {_genres.Trim()}", () => { _genres = ""; Raise(nameof(Genres)); }));
             if (Range(_minMinutes, _maxMinutes, " min") is { } time) chips.Add(new($"Time {time}", () => { _minMinutes = _maxMinutes = double.NaN; Raise(nameof(MinMinutes), nameof(MaxMinutes)); }));
             if (!double.IsNaN(_minBitrate)) chips.Add(new($"Bitrate ≥ {_minBitrate:0} kbps", () => { _minBitrate = double.NaN; Raise(nameof(MinBitrate)); }));
+            if (!double.IsNaN(_minStars)) chips.Add(new($"Rating ≥ {_minStars:0}★", () => { _minStars = double.NaN; Raise(nameof(MinStars)); }));
             if (_addedAfter is { } d) chips.Add(new($"Added since {d:yyyy-MM-dd}", () => { _addedAfter = null; Raise(nameof(AddedAfter)); }));
             if (_incomplete) chips.Add(new("Missing tags", () => { _incomplete = false; Raise(nameof(Incomplete)); }));
             if (_estimated) chips.Add(new("Estimated BPM", () => { _estimated = false; Raise(nameof(Estimated)); }));
@@ -88,7 +91,7 @@ public sealed class LibraryFilter : ObservableObject
         _loading = true;
         TextField = TextOp = 0;
         Text = Genres = "";
-        FromYear = ToYear = MinBpm = MaxBpm = MinMinutes = MaxMinutes = MinBitrate = double.NaN;
+        FromYear = ToYear = MinBpm = MaxBpm = MinMinutes = MaxMinutes = MinBitrate = MinStars = double.NaN;
         AddedAfter = null;
         Incomplete = Estimated = NotAnalysed = false;
         _keys.Clear();
@@ -127,6 +130,7 @@ public sealed class LibraryFilter : ObservableObject
         if (!double.IsNaN(_minMinutes) && (minutes is null || minutes < _minMinutes)) return false;
         if (!double.IsNaN(_maxMinutes) && (minutes is null || minutes > _maxMinutes)) return false;
         if (!double.IsNaN(_minBitrate) && (r.File.Extra?.Bitrate ?? 0) < _minBitrate) return false;
+        if (!double.IsNaN(_minStars) && (r.Rating ?? 0) < _minStars) return false;
         if (_addedAfter is { } after && (r.File.Extra?.Added ?? DateTime.MinValue) < after.Date) return false;
         if (_incomplete && !r.HasIssues) return false;
         if (_estimated && !r.IsBpmEstimated) return false;
@@ -146,6 +150,7 @@ public sealed class LibraryFilter : ObservableObject
         };
         void Num(string k, double v) { if (!double.IsNaN(v)) d[k] = v.ToString(c); }
         Num("fromYear", _fromYear); Num("toYear", _toYear); Num("minBpm", _minBpm); Num("maxBpm", _maxBpm);
+        Num("minStars", _minStars);
         Num("minMinutes", _minMinutes); Num("maxMinutes", _maxMinutes); Num("minBitrate", _minBitrate);
         if (_addedAfter is { } a) d["addedAfter"] = a.ToString("o", c);
         return d;
@@ -164,7 +169,7 @@ public sealed class LibraryFilter : ObservableObject
         Text = d.GetValueOrDefault("text") ?? "";
         Genres = d.GetValueOrDefault("genres") ?? "";
         FromYear = Num("fromYear"); ToYear = Num("toYear"); MinBpm = Num("minBpm"); MaxBpm = Num("maxBpm");
-        MinMinutes = Num("minMinutes"); MaxMinutes = Num("maxMinutes"); MinBitrate = Num("minBitrate");
+        MinStars = Num("minStars"); MinMinutes = Num("minMinutes"); MaxMinutes = Num("maxMinutes"); MinBitrate = Num("minBitrate");
         AddedAfter = d.TryGetValue("addedAfter", out var a) && DateTimeOffset.TryParse(a, c, DateTimeStyles.None, out var t) ? t : null;
         Incomplete = Bool("incomplete"); Estimated = Bool("estimated"); NotAnalysed = Bool("notAnalysed");
         _keys.Clear();

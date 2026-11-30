@@ -79,4 +79,19 @@ public class PlaylistStoreTests : IDisposable
         var m3u = PlaylistReader.ReadM3u(Path.Combine(result.Folder, "Party_ Saturday.m3u8"));
         Assert.Equal(Path.Combine(result.Folder, "01 - Blur - Song 2.mp3"), m3u[0]);
     }
+
+    [Fact]
+    public void Description_count_and_length_are_kept()
+    {
+        var store = new PlaylistStore(Path.Combine(_dir, "lists"));
+        var songs = new[] { RealSong("Blur", "Song 2"), RealSong("Oasis", "Wonderwall") };
+        const string description = "First line\nSecond line";
+        store.Save("Party", songs.Select(s => new RankedTrack(s, 1, "")), description);
+
+        var saved = Assert.Single(store.List());
+        Assert.Equal(description, saved.Description);
+        Assert.Equal(description, PlaylistStore.ReadDescription(saved.Path));
+        Assert.Equal("2 tracks · 6m", saved.Summary);
+        Assert.Equal(songs.Select(s => s.Path), PlaylistReader.ReadM3u(saved.Path));
+    }
 }

@@ -13,6 +13,7 @@ public sealed class PlaylistRow : AnalysedRow
         Track = track;
         Analysis = App.AnalysisService.Get(track.Track.Path);
         State = App.AnalysisService.GetState(track.Track.Path);
+        Rating = track.Track.Current.Rating ?? App.Ratings.Get(track.Track.Path);
     }
 
     private int _number;
@@ -46,6 +47,22 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     public ObservableCollection<PlaylistRow> Rows { get; } = [];
 
     public string PlaylistName { get => _name; set { if (SetProperty(ref _name, value ?? "")) OnNameChanged(); } }
+
+    private string _description = "";
+
+    /// <summary>A note about the playlist (saved with it), shown under its name.</summary>
+    public string Description
+    {
+        get => _description;
+        set
+        {
+            if (!SetProperty(ref _description, value ?? "")) return;
+            OnPropertyChanged(nameof(HasDescription));
+            if (!Loading) OnRowsEdited();
+        }
+    }
+
+    public bool HasDescription => _description.Trim().Length > 0;
 
     public bool IsBusy
     {
@@ -81,6 +98,12 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     public void Remove(PlaylistRow row) => Rows.Remove(row);
 
     public void Clear() => Rows.Clear();
+
+    public void ApplyRatings(IReadOnlyDictionary<string, byte> ratings)
+    {
+        foreach (var row in Rows)
+            if (row.Track.Track.Current.Rating is null && ratings.TryGetValue(row.Path, out var r)) row.Rating = r;
+    }
 
     public void ApplyStates(IReadOnlyDictionary<string, AnalysisState> states)
     {
@@ -118,7 +141,7 @@ public abstract class PlaylistEditorViewModel : ObservableObject
         if (Rows.Count == 0) return;
         try
         {
-            Store.Save(PlaylistName, Rows.Select(r => r.Track));
+            Store.Save(PlaylistName, Rows.Select(r => r.Track), Description);
             StatusText = $"Saved {SafeName}";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -156,6 +179,7 @@ public abstract class PlaylistEditorViewModel : ObservableObject
             Rows.Clear();
             AddTracks(tracks);
             PlaylistName = name;
+            Description = PlaylistStore.ReadDescription(path);
             Loading = false;
             StatusText = missing > 0 ? $"{missing:N0} songs not found" : "";
         }

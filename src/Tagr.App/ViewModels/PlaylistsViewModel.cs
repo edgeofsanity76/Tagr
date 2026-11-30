@@ -17,6 +17,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     private int _seed = Environment.TickCount;
     private double _minBpm = double.NaN;
     private double _maxBpm = double.NaN;
+    private double _minStars = double.NaN;
     private bool _harmonicMix;
     private string _artists = "";
     private string _excludeArtists = "";
@@ -82,6 +83,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     public double MinBpm { get => _minBpm; set { if (SetProperty(ref _minBpm, value)) FiltersChanged(); } }
     public double MaxBpm { get => _maxBpm; set { if (SetProperty(ref _maxBpm, value)) FiltersChanged(); } }
     public bool HarmonicMix { get => _harmonicMix; set => SetProperty(ref _harmonicMix, value); }
+    public double MinStars { get => _minStars; set { if (SetProperty(ref _minStars, value)) FiltersChanged(); } }
     public string Artists { get => _artists; set { if (SetProperty(ref _artists, value ?? "")) FiltersChanged(); } }
     public string ExcludeArtists { get => _excludeArtists; set { if (SetProperty(ref _excludeArtists, value ?? "")) FiltersChanged(); } }
 
@@ -105,7 +107,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     }
 
     public int FilterCount =>
-        (double.IsNaN(MinBpm) && double.IsNaN(MaxBpm) ? 0 : 1) + (_keys.Count > 0 ? 1 : 0) +
+        (double.IsNaN(MinBpm) && double.IsNaN(MaxBpm) ? 0 : 1) + (_keys.Count > 0 ? 1 : 0) + (double.IsNaN(MinStars) ? 0 : 1) +
         (string.IsNullOrWhiteSpace(Artists) ? 0 : 1) + (string.IsNullOrWhiteSpace(ExcludeArtists) ? 0 : 1);
 
     public string FiltersHeader => FilterCount == 0 ? "Filters" : $"Filters ({FilterCount})";
@@ -122,6 +124,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         var artist = t.Current.Artist ?? t.ParsedName.Artist ?? "";
         if (include.Count > 0 && !include.Any(a => artist.Contains(a, StringComparison.CurrentCultureIgnoreCase))) return false;
         if (exclude.Any(a => artist.Contains(a, StringComparison.CurrentCultureIgnoreCase))) return false;
+        if (!double.IsNaN(MinStars) && ((t.Current.Rating ?? App.Ratings.Get(t.Path)) ?? 0) < MinStars) return false;
         if (double.IsNaN(MinBpm) && double.IsNaN(MaxBpm) && _keys.Count == 0) return true;
 
         // Tempo and key come from the analysis; songs not analysed yet can't pass these filters.

@@ -1,3 +1,4 @@
+using Tagr.Core.Playlists;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -62,12 +63,32 @@ public abstract class AnalysedRow : ObservableObject
     public string StateText => _state.Phase switch { AnalysisPhase.Queued => "Queued", AnalysisPhase.Failed => "Failed", _ => "" };
     public Microsoft.UI.Xaml.Visibility ShowStateText => StateText.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
+    private byte? _rating;
+
+    /// <summary>Star rating 1–5 (from the file's tag, or from popularity once looked up).</summary>
+    public byte? Rating
+    {
+        get => _rating;
+        set
+        {
+            if (_rating == value) return;
+            _rating = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(RatingText));
+            OnPropertyChanged(nameof(BpmKeyText));
+            OnAnalysisChanged();
+        }
+    }
+
+    /// <summary>"★★★☆☆", or blank.</summary>
+    public string RatingText => StarRating.Text(_rating);
+
     /// <summary>Called when the analysis arrives or changes.</summary>
     protected virtual void OnAnalysisChanged() { }
 
     /// <summary>"124.00 BPM · Am · 8A" for lists without separate columns.</summary>
     public string BpmKeyText => _analysis is null ? "" :
-        string.Join(" · ", new[] { BpmText == "—" ? null : BpmText + " BPM", _analysis.Key is null ? null : $"{_analysis.Key} · {_analysis.Camelot}" }.Where(x => x is not null));
+        string.Join(" · ", new[] { BpmText == "—" ? null : BpmText + " BPM", _analysis.Key is null ? null : $"{_analysis.Key} · {_analysis.Camelot}", RatingText.Length == 0 ? null : RatingText }.Where(x => x is not null));
 
     /// <summary>Key with its Camelot code, for example "Am · 8A".</summary>
     public string KeyText => _analysis?.Key is { } key ? $"{key} · {_analysis.Camelot}" : _analysis is null ? "" : "—";
