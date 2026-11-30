@@ -189,7 +189,7 @@ public sealed class MatchRow : AnalysedRow
     {
         get
         {
-            if (Proposed is null) return Section == ReviewSection.NoMatch ? Reason : "Choose a match from the list.";
+            if (Proposed is null) return IsLookedUp ? Reason : "";
             var lines = Changes().Select(c => $"{c.Name}: {c.Before ?? Dash} → {c.After ?? Dash}").ToList();
             return lines.Count == 0 ? "The file already has these tags." : string.Join("\n", lines);
         }
