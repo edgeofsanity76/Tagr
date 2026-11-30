@@ -34,6 +34,20 @@ public class AnalysisTests
         }
     }
 
+    [Fact]
+    public void Grid_follows_the_kick_when_the_off_beats_are_louder()
+    {
+        // Loud hi-hats half way between quiet kicks: the overall onsets favour the off-beat, the bass shows the beat.
+        var kicks = Beat(120, 120, firstBeat: 0.3);
+        var hats = Beat(120, 120, firstBeat: 0.55);
+        var all = kicks.Zip(hats, (k, h) => 0.4f * k + h).ToArray();
+
+        var tempo = TempoDetector.Detect(all, Rate, bass: kicks)!;
+
+        var phaseError = Math.Abs(Math.IEEERemainder(tempo.FirstBeatSeconds - 0.3, 0.5));
+        Assert.True(phaseError < 0.02, $"beats should be on the kicks (were {phaseError * 1000:0} ms off)");
+    }
+
     [Theory]
     [InlineData(128.0)]
     [InlineData(97.3)]

@@ -101,6 +101,21 @@ public static class TempoDetector
         }
         if (bestBpm < MinBpm - 1 || bestBpm > MaxBpm + 1) return null;
 
+        // 2b. The comb can lock on to the off-beat (hi-hats and snares between the kicks). The kick drum marks the beat,
+        //     so if the bass hits land half a beat later, move the grid there.
+        if (bass is not null)
+        {
+            var beat = rate * 60 / bestBpm;
+            double BassAt(double phase)
+            {
+                double sum = 0;
+                for (var t = phase; t < n - 1; t += beat) sum += Sample(bassEnv, t);
+                return sum;
+            }
+            var half = bestPhase + beat / 2 >= beat ? bestPhase - beat / 2 : bestPhase + beat / 2;
+            if (BassAt(half) > BassAt(bestPhase) * 1.15) bestPhase = half;
+        }
+
         // 3. Confidence: how much stronger the onsets are on the beats than off them (half-way between beats).
         var period = rate * 60 / bestBpm;
         double on = 0, off = 0;
