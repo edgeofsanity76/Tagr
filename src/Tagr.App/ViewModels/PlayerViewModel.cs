@@ -57,12 +57,16 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Position = Math.Clamp(fraction, 0, 1) * _duration;
     }
 
+    /// <summary>Redraws the waveform (after the beat grid was moved).</summary>
+    public void RefreshWaveform() => ShowWaveform();
+
     private void ShowWaveform()
     {
         if (Current is not { } item) { Waveform = null; IsAnalyzing = false; return; }
         if (App.AnalysisService.Get(item.Path) is { Preview.Length: > 0 } a)
         {
-            Waveform = AnalysedRow.Draw(a.Preview, 800, 48);
+            // The preview has 400 columns; a wider image gives the beat ticks room.
+            Waveform = AnalysedRow.Draw(a.Preview, 1600, 48, BeatGrids.Ticks(a, item.Path));
             IsAnalyzing = false;
             return;
         }

@@ -6,7 +6,12 @@ namespace Tagr.App.ViewModels;
 
 /// <summary>What the lists show from a song's analysis.</summary>
 /// <param name="BpmApprox">The beat wasn't clear: <see cref="Bpm"/> is the best estimate.</param>
-public sealed record AnalysisSummary(double? Bpm, string? Key, string? Camelot, byte[] Preview, bool BpmApprox = false);
+public sealed record AnalysisSummary(double? Bpm, string? Key, string? Camelot, byte[] Preview, bool BpmApprox = false)
+{
+    /// <summary>The detected beat grid (for drawing it over the waveform), or null.</summary>
+    public Tagr.Core.Audio.TempoResult? Tempo { get; init; }
+    public double DurationSeconds { get; init; }
+}
 
 public enum AnalysisPhase { None, Queued, Running, Failed }
 
@@ -313,5 +318,9 @@ public sealed class AnalysisService : ObservableObject
     }
 
     private static AnalysisSummary Summarise(TrackAnalysis a) =>
-        new(a.Tempo?.Bpm, a.Key?.Name, a.Key?.Camelot, a.Preview, a.Tempo is { IsConfident: false });
+        new(a.Tempo?.Bpm, a.Key?.Name, a.Key?.Camelot, a.Preview, a.Tempo is { IsConfident: false })
+        {
+            Tempo = a.Tempo,
+            DurationSeconds = a.Duration.TotalSeconds,
+        };
 }

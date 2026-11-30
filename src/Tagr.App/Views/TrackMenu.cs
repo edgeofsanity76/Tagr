@@ -92,6 +92,15 @@ internal static class TrackMenu
         menu.Items.Add(Item("Edit tags…", "", async () => await EditAsync(root, tracks)));
         menu.Items.Add(Item("Analyze", "", () => App.AnalysisService.Reanalyse(tracks.Select(t => t.Path).ToList())));
         menu.Items.Add(Item("Write BPM", "", async () => await App.Review.WriteBpmAsync(tracks)));
+        var grid = new MenuFlyoutSubItem { Text = "Beat grid" };
+        var paths = tracks.Select(t => t.Path).ToList();
+        grid.Items.Add(Item("Move half a beat", "", () => BeatGrids.Nudge(paths, null)));
+        grid.Items.Add(Item("Earlier 10 ms", "", () => BeatGrids.Nudge(paths, -0.010)));
+        grid.Items.Add(Item("Later 10 ms", "", () => BeatGrids.Nudge(paths, 0.010)));
+        grid.Items.Add(new MenuFlyoutSeparator());
+        grid.Items.Add(Item("Reset", "", () => BeatGrids.Reset(paths)));
+        ToolTipService.SetToolTip(grid, "Line the grid up with the kick drum; used when exporting to a Rekordbox USB drive");
+        menu.Items.Add(grid);
         menu.Items.Add(Item("Show in Explorer", "", () =>
             System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{tracks[0].Path}\"")));
 

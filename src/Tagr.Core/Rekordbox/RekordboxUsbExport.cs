@@ -30,7 +30,8 @@ public static class RekordboxUsbExport
         CancellationToken cancellationToken = default,
         Audio.AnalysisCache? analysisCache = null,
         int maxParallelism = 4,
-        PlayerLayout? layout = null)
+        PlayerLayout? layout = null,
+        IReadOnlyDictionary<string, double>? gridShifts = null)
     {
         var tracks = playlists.SelectMany(p => p.Tracks)
             .Where(t => !t.HasError)
@@ -92,7 +93,7 @@ public static class RekordboxUsbExport
                 var (folder, name) = files[p.DrivePath];
                 var target = Path.Combine(driveRoot, folder.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(target);
-                await File.WriteAllBytesAsync(Path.Combine(target, name + ".DAT"), AnlzWriter.Dat(p.DrivePath, result), ct).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(Path.Combine(target, name + ".DAT"), AnlzWriter.Dat(p.DrivePath, result, gridShifts?.GetValueOrDefault(p.Track.Path.ToLowerInvariant()) ?? 0), ct).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(Path.Combine(target, name + ".EXT"), AnlzWriter.Ext(p.DrivePath, result), ct).ConfigureAwait(false);
 
                 var bpm = result.Tempo?.Bpm; // the best estimate, even when the beat isn't clear

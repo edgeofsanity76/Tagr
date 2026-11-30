@@ -100,7 +100,8 @@ public abstract class AnalysedRow : ObservableObject
     /// <summary>The song's waveform overview, drawn like rekordbox's (blue, whiter where there's more treble).</summary>
     public ImageSource? Waveform => _waveform ??= _analysis is { Preview.Length: > 0 } a ? Draw(a.Preview) : null;
 
-    public static WriteableBitmap Draw(byte[] preview, int width = WaveformWidth, int heightPx = WaveformHeight)
+    public static WriteableBitmap Draw(byte[] preview, int width = WaveformWidth, int heightPx = WaveformHeight,
+        IEnumerable<(double Fraction, bool Bar)>? ticks = null)
     {
         var WaveformWidth = width;
         var WaveformHeight = heightPx;
@@ -118,6 +119,20 @@ public abstract class AnalysedRow : ObservableObject
                 pixels[i] = b; pixels[i + 1] = g; pixels[i + 2] = r; pixels[i + 3] = 0xFF;
             }
         }
+        // Beat grid: short ticks top and bottom (white on each beat, red on the first beat of each bar), as players show it.
+        if (ticks is not null)
+            foreach (var (fraction, bar) in ticks)
+            {
+                var x = (int)Math.Round(fraction * (WaveformWidth - 1));
+                if (x < 0 || x >= WaveformWidth) continue;
+                var tick = bar ? WaveformHeight / 4 : WaveformHeight / 6;
+                for (var y = 0; y < WaveformHeight; y++)
+                {
+                    if (y >= tick && y < WaveformHeight - tick) continue;
+                    var i = (y * WaveformWidth + x) * 4;
+                    pixels[i] = bar ? (byte)0x40 : (byte)0xFF; pixels[i + 1] = bar ? (byte)0x40 : (byte)0xFF; pixels[i + 2] = 0xFF; pixels[i + 3] = 0xFF;
+                }
+            }
         using (var stream = bitmap.PixelBuffer.AsStream()) stream.Write(pixels, 0, pixels.Length);
         bitmap.Invalidate();
         return bitmap;

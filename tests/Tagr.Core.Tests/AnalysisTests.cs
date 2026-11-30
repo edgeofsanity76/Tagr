@@ -165,6 +165,16 @@ public class AnalysisTests
     }
 
     [Fact]
+    public void A_grid_moved_by_ear_is_exported_moved()
+    {
+        var analysis = SampleAnalysis(new TempoResult(120, 0.1, 0, 0.9));
+
+        var moved = Sections(AnlzWriter.Dat("/Contents/x.mp3", analysis, gridShiftSeconds: 0.25))["PQTZ"];
+
+        Assert.Equal(393u, BinaryPrimitives.ReadUInt32BigEndian(moved.AsSpan(28))); // 0.1 + 0.043 + 0.25 s
+    }
+
+    [Fact]
     public void Every_track_with_a_tempo_gets_a_beatgrid_so_quantize_works()
     {
         var dat = AnlzWriter.Dat("/Contents/x.mp3", SampleAnalysis(new TempoResult(120, 0, 0, 0.1)));

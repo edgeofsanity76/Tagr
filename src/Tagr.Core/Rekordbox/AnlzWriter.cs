@@ -14,14 +14,16 @@ namespace Tagr.Core.Rekordbox;
 /// </summary>
 public static class AnlzWriter
 {
-    public static byte[] Dat(string devicePath, TrackAnalysis analysis)
+    /// <param name="gridShiftSeconds">Moves the beat grid (a correction the user made by ear; 0 for none).</param>
+    public static byte[] Dat(string devicePath, TrackAnalysis analysis, double gridShiftSeconds = 0)
     {
         var sections = new List<byte[]>
         {
             Path(devicePath),
             Section("PVBR", Be32(0), analysis.SeekIndex.SelectMany(Be32).ToArray()),
         };
-        if (analysis.Tempo is { } tempo) sections.Add(BeatGrid(tempo, analysis.Duration.TotalSeconds));
+        if (analysis.Tempo is { } tempo)
+            sections.Add(BeatGrid(tempo with { FirstBeatSeconds = tempo.FirstBeatSeconds + gridShiftSeconds }, analysis.Duration.TotalSeconds));
         sections.Add(Section("PWAV", [.. Be32((uint)analysis.Preview.Length), .. Be32(0x0001_0000)], Rescale(analysis.Preview, 31, 20, keepColour: true)));
         sections.Add(Section("PWV2", [.. Be32((uint)analysis.TinyPreview.Length), .. Be32(0x0001_0000)], Rescale(analysis.TinyPreview, 15, 13, keepColour: false)));
         sections.Add(CueList(hotCues: true));
