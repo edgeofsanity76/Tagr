@@ -22,6 +22,11 @@ public sealed partial class MainWindow : Window
 
     public ViewModels.PlayerViewModel Player => App.Player;
 
+    /// <summary>Narrow or wide layout, from the width the pages get.</summary>
+    public ViewModels.AdaptiveLayout Layout => ViewModels.AdaptiveLayout.Current;
+
+    private void ContentFrame_SizeChanged(object sender, SizeChangedEventArgs e) => Layout.Update(e.NewSize.Width);
+
     private void PlayPause_Click(object sender, RoutedEventArgs e) => Player.PlayPause();
     private void Previous_Click(object sender, RoutedEventArgs e) => Player.Previous();
     private void Next_Click(object sender, RoutedEventArgs e) => Player.Next();

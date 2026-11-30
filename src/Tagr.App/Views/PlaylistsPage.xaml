@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Tagr.App.ViewModels"
+    xmlns:ctl="using:Tagr.App.Controls"
     NavigationCacheMode="Required">
 
     <Grid Padding="32,8,32,24" RowSpacing="16" ColumnSpacing="16">
@@ -12,7 +13,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.OptionsPanelWidth, Mode=OneWay}" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -109,15 +110,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <ctl:WrapPanel>
                 <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBox PlaceholderText="Playlist name" MaxWidth="360" HorizontalAlignment="Left" MinWidth="240"
                              Text="{x:Bind ViewModel.PlaylistName, Mode=TwoWay}" />
@@ -165,7 +158,7 @@
                                 <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B7;" /></MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
                             <MenuFlyoutItem Text="Export to Rekordbox USB (Pioneer players)…" Click="ExportUsb_Click"
-                                            ToolTipService.ToolTip="Songs plus a rekordbox database, for Pioneer players such as the XDJ-RX2">
+                                            ToolTipService.ToolTip="Songs plus a rekordbox database, for Pioneer DJ players">
                                 <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE88E;" /></MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
                             <MenuFlyoutSeparator />
@@ -180,7 +173,7 @@
                         IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Clear the playlist">
                     <FontIcon Glyph="&#xE74D;" FontSize="14" />
                 </Button>
-            </Grid>
+            </ctl:WrapPanel>
 
             <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="0">
                 <Grid>
@@ -194,19 +187,19 @@
                             <ColumnDefinition Width="60" />
                             <ColumnDefinition Width="60" />
                             <ColumnDefinition Width="3*" />
-                            <ColumnDefinition Width="48" />
-                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px48, Mode=OneWay}" />
+                            <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star1_2, Mode=OneWay}" />
                             <ColumnDefinition Width="52" />
-                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star2, Mode=OneWay}" />
                             <ColumnDefinition Width="32" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="#" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                         <TextBlock Grid.Column="1" Text="Starts" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                         <TextBlock Grid.Column="2" Text="Song" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                        <TextBlock Grid.Column="3" Text="Year" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                        <TextBlock Grid.Column="4" Text="Genre" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                        <TextBlock Grid.Column="3" Text="Year" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                        <TextBlock Grid.Column="4" Text="Genre" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                         <TextBlock Grid.Column="5" Text="Length" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                        <TextBlock Grid.Column="6" Text="Why it's here" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                        <TextBlock Grid.Column="6" Text="Why it's here" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                     </Grid>
 
                     <!-- Drag songs to change the order -->
@@ -220,10 +213,10 @@
                                         <ColumnDefinition Width="60" />
                                         <ColumnDefinition Width="60" />
                                         <ColumnDefinition Width="3*" />
-                                        <ColumnDefinition Width="48" />
-                                        <ColumnDefinition Width="1.2*" />
+                                        <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px48, Mode=OneWay}" />
+                                        <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star1_2, Mode=OneWay}" />
                                         <ColumnDefinition Width="52" />
-                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star2, Mode=OneWay}" />
                                         <ColumnDefinition Width="32" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -240,10 +233,10 @@
                                         <TextBlock Text="{x:Bind Artist}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7"
                                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="3" Text="{x:Bind Year}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="4" Text="{x:Bind Genre}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="3" Text="{x:Bind Year}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="4" Text="{x:Bind Genre}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="5" Text="{x:Bind Length}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="6" Text="{x:Bind Reason}" VerticalAlignment="Center" Opacity="0.7"
+                                    <TextBlock Grid.Column="6" Text="{x:Bind Reason}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" VerticalAlignment="Center" Opacity="0.7"
                                                Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                ToolTipService.ToolTip="{x:Bind Reason}" />
                                     <Button Grid.Column="7" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"

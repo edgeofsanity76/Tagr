@@ -185,7 +185,7 @@ public sealed partial class PlaylistsPage : Page
         await Save(path, ViewModel.ToM3u());
     }
 
-    /// <summary>Exports the playlist to a USB drive in the format Pioneer players (XDJ, CDJ) read.</summary>
+    /// <summary>Exports the playlist to a USB drive in the format Pioneer DJ players read.</summary>
     private async void ExportUsb_Click(object sender, RoutedEventArgs e)
     {
         var root = await FolderPickerHelper.PickAsync();

@@ -34,7 +34,7 @@
                 <NavigationViewItem Content="Match &amp; update" Tag="review" Icon="Sync" />
                 <NavigationViewItem Content="Playlists" Tag="playlists" Icon="List" ToolTipService.ToolTip="Build playlists for an event" />
             </NavigationView.MenuItems>
-            <Frame x:Name="ContentFrame" />
+            <Frame x:Name="ContentFrame" SizeChanged="ContentFrame_SizeChanged" />
         </NavigationView>
 
         <!-- Player: appears once something is playing -->
@@ -43,10 +43,10 @@
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
             <Grid ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="260" />
+                    <ColumnDefinition Width="{x:Bind Layout.PlayerInfoWidth, Mode=OneWay}" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="160" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{x:Bind Player.Title, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
@@ -82,7 +82,7 @@
                             Value="{x:Bind Player.Position, Mode=TwoWay}" IsThumbToolTipEnabled="False" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="2" Text="{x:Bind Player.DurationText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" MinWidth="36" />
                 </Grid>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="{x:Bind Layout.WideOnly, Mode=OneWay}">
                     <FontIcon Glyph="&#xE767;" FontSize="14" Opacity="0.7" />
                     <Slider Width="120" Minimum="0" Maximum="100" Value="{x:Bind Player.Volume, Mode=TwoWay}" VerticalAlignment="Center"
                             ToolTipService.ToolTip="Volume" />
