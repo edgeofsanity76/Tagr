@@ -11,7 +11,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -28,6 +27,10 @@
                 <TextBlock Text="Library" Style="{StaticResource TitleTextBlockStyle}" />
                 <TextBlock Text="Browse, sort and filter your music. Right-click songs for more." Opacity="0.7" TextWrapping="Wrap" />
                 <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" Opacity="0.7" TextTrimming="CharacterEllipsis" Visibility="{x:Bind ViewModel.HasStatus, Mode=OneWay}" />
+                <ProgressBar Margin="0,4,0,0" MaxWidth="400" HorizontalAlignment="Left" Width="400"
+                             Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}"
+                             IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
+                             Visibility="{x:Bind ViewModel.IsScanning, Mode=OneWay}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
             <DropDownButton ToolTipService.ToolTip="Add the selected songs to a playlist, or make a new one">
@@ -95,14 +98,11 @@
         </Grid>
 
 
-        <ProgressBar Grid.Row="1"
-                     Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}"
-                     IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
-                     Visibility="{x:Bind ViewModel.IsScanning, Mode=OneWay}" />
+
 
         <!-- Summary cards and filters -->
         <!-- Wraps onto a second line when the window is narrow -->
-        <ctl:WrapPanel Grid.Row="2" HorizontalSpacing="12" VerticalSpacing="12">
+        <ctl:WrapPanel Grid.Row="1" HorizontalSpacing="12" VerticalSpacing="12">
             <SelectorBar x:Name="ViewSwitch" SelectionChanged="ViewSwitch_SelectionChanged" VerticalAlignment="Center">
                 <SelectorBarItem Text="Tracks" IsSelected="True" />
                 <SelectorBarItem Text="Albums" />
@@ -214,7 +214,7 @@
         </ctl:WrapPanel>
 
         <!-- Albums -->
-        <GridView x:Name="AlbumGrid" Grid.Row="3" Visibility="{x:Bind ViewModel.ShowAlbums, Mode=OneWay}"
+        <GridView x:Name="AlbumGrid" Grid.Row="2" Visibility="{x:Bind ViewModel.ShowAlbums, Mode=OneWay}"
                   ItemsSource="{x:Bind ViewModel.VisibleAlbums, Mode=OneWay}" SelectionMode="Extended"
                   IsItemClickEnabled="True" ItemClick="Album_ItemClick">
             <GridView.ItemTemplate>
@@ -233,7 +233,7 @@
         </GridView>
 
         <!-- Track list -->
-        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="0" Visibility="{x:Bind ViewModel.ShowTracks, Mode=OneWay}">
+        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="0" Visibility="{x:Bind ViewModel.ShowTracks, Mode=OneWay}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
