@@ -24,6 +24,10 @@ public sealed partial class SettingsPage : Page
         _loaded = true;
     }
 
+    public Tagr.App.ViewModels.PlayerLayoutSettings Player { get; } = new();
+
+    private void ResetPlayer_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) => Player.Reset();
+
     private void Provider_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_loaded || ProviderButtons.SelectedIndex < 0) return;

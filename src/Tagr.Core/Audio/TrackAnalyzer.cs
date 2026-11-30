@@ -40,7 +40,11 @@ public static class TrackAnalyzer
     public const int FramesPerSecond = 150;
 
     /// <param name="progress">Called now and then with how much of the song has been decoded (0 to 1).</param>
-    public static TrackAnalysis Analyze(string path, CancellationToken cancellationToken = default, Action<double>? progress = null)
+    /// <param name="detailed">
+    /// Slower, more thorough tempo detection: a finer search, tried on several onset curves (all bands, bass only,
+    /// mids and treble, treble only), keeping the clearest result.
+    /// </param>
+    public static TrackAnalysis Analyze(string path, CancellationToken cancellationToken = default, Action<double>? progress = null, bool detailed = false)
     {
         using var mp3 = new NLayer.MpegFile(path);
         var rate = mp3.SampleRate;
@@ -146,7 +150,21 @@ public static class TrackAnalyzer
             onset[f] = (float)(2 * dl + dm + dh);
             bassOnset[f] = (float)dl;
         }
-        var tempo = TempoDetector.Detect(onset, FramesPerSecond, bassOnset);
+        var tempo = TempoDetector.Detect(onset, FramesPerSecond, bassOnset, detailed);
+        if (detailed)
+        {
+            var upper = new float[frames];
+            var treble = new float[frames];
+            for (var f = 1; f < frames; f++)
+            {
+                upper[f] = (float)(Rise(mids[f], mids[f - 1]) + Rise(highs[f], highs[f - 1]));
+                treble[f] = (float)Rise(highs[f], highs[f - 1]);
+            }
+            foreach (var curve in new[] { bassOnset, upper, treble })
+                if (TempoDetector.Detect(curve, FramesPerSecond, bassOnset, detailed: true) is { } t
+                    && (tempo is null || t.Confidence > tempo.Confidence))
+                    tempo = t;
+        }
 
         return new TrackAnalysis
         {

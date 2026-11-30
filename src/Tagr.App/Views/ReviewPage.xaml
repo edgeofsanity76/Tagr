@@ -70,6 +70,7 @@
                         <TextBlock Text="Edit tags" />
                     </StackPanel>
                 </Button>
+                <Button Click="WriteBpm_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">Write BPM</Button>
                 <Button Click="Analyse_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE9D9;" FontSize="14" />

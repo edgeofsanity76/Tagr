@@ -17,6 +17,12 @@ public sealed class AppSettings
     /// <summary>Library columns shown, by key (empty = the defaults).</summary>
     public List<string> LibraryColumns { get; set; } = [];
 
+    /// <summary>Browse categories the player shows for a Tagr USB export, in order (empty = rekordbox's defaults).</summary>
+    public List<string> PlayerCategories { get; set; } = [];
+
+    /// <summary>Sort options the player offers, in order (empty = rekordbox's defaults).</summary>
+    public List<string> PlayerSorts { get; set; } = [];
+
     /// <summary>How many files are read or matched at the same time.</summary>
     public int MaxParallelism { get; set; } = Math.Clamp(Environment.ProcessorCount, 2, 16);
 

@@ -11,14 +11,15 @@ public sealed class AnalysisCache(string? folder = null)
     public string Folder { get; } = folder ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tagr", "analysis");
 
-    public TrackAnalysis GetOrAnalyze(string audioPath, CancellationToken cancellationToken = default, Action<double>? progress = null)
+    /// <param name="detailed">Analyse again with the slower, more thorough tempo detection and replace the saved result.</param>
+    public TrackAnalysis GetOrAnalyze(string audioPath, CancellationToken cancellationToken = default, Action<double>? progress = null, bool detailed = false)
     {
         var info = new FileInfo(audioPath);
         var key = Key(info);
         var file = Path.Combine(Folder, key + ".bin");
-        if (TryRead(file) is { } cached) return cached;
+        if (!detailed && TryRead(file) is { } cached) return cached;
 
-        var analysis = TrackAnalyzer.Analyze(audioPath, cancellationToken, progress);
+        var analysis = TrackAnalyzer.Analyze(audioPath, cancellationToken, progress, detailed);
         try
         {
             Directory.CreateDirectory(Folder);

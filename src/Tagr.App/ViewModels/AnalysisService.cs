@@ -92,6 +92,11 @@ public sealed class AnalysisService : ObservableObject
     public AnalysisSummary? Get(string path) => _results.GetValueOrDefault(path);
 
     /// <summary>Analyses these songs in the background (songs already done are skipped), replacing any run in progress.</summary>
+    private readonly HashSet<string> _detailed = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Raised on the UI thread when a run finishes (not when it is stopped).</summary>
+    public event EventHandler? Finished;
+
     public void Start(IReadOnlyList<string> paths)
     {
         _requested = paths;
@@ -127,12 +132,14 @@ public sealed class AnalysisService : ObservableObject
                     {
                         SetState(path, new AnalysisState(AnalysisPhase.Running));
                         var last = 0.0;
+                        bool detailed;
+                        lock (_detailed) detailed = _detailed.Remove(path);
                         var a = App.Analysis.GetOrAnalyze(path, cts.Token, f =>
                         {
                             if (f - last < 0.02) return; // a few dozen updates per song at most
                             last = f;
                             SetState(path, new AnalysisState(AnalysisPhase.Running, f));
-                        });
+                        }, detailed);
                         _arrived.Enqueue((path, Summarise(a)));
                         SetState(path, default);
                     }
@@ -149,7 +156,12 @@ public sealed class AnalysisService : ObservableObject
                     Interlocked.Increment(ref _done);
                 }
                 if (Interlocked.Decrement(ref remaining) == 0)
-                    _ui.TryEnqueue(() => { if (_cts == cts) Finish(); });
+                    _ui.TryEnqueue(() =>
+                    {
+                        if (_cts != cts) return;
+                        Finish();
+                        if (!cts.IsCancellationRequested) Finished?.Invoke(this, EventArgs.Empty);
+                    });
             })
             {
                 IsBackground = true,
@@ -160,13 +172,14 @@ public sealed class AnalysisService : ObservableObject
         }
     }
 
-    /// <summary>Throws away the saved analysis of these songs and analyses them again.</summary>
-    public void Reanalyse(IReadOnlyList<string> paths)
+    /// <summary>Analyses these songs again; <paramref name="detailed"/> uses the slower, more thorough tempo detection.</summary>
+    public void Reanalyse(IReadOnlyList<string> paths, bool detailed = false)
     {
         foreach (var p in paths)
         {
             _results.TryRemove(p, out _);
             App.Analysis.Forget(p);
+            if (detailed) lock (_detailed) _detailed.Add(p);
         }
         Start(_requested.Concat(paths).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
     }

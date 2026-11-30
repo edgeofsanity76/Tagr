@@ -29,7 +29,8 @@ public static class RekordboxUsbExport
         IProgress<(int Done, int Total, string Step)>? progress = null,
         CancellationToken cancellationToken = default,
         Audio.AnalysisCache? analysisCache = null,
-        int maxParallelism = 4)
+        int maxParallelism = 4,
+        PlayerLayout? layout = null)
     {
         var tracks = playlists.SelectMany(p => p.Tracks)
             .Where(t => !t.HasError)
@@ -103,7 +104,7 @@ public static class RekordboxUsbExport
         }
 
         progress?.Report((plan.Count, plan.Count, "Writing the rekordbox database"));
-        var pdb = BuildDatabase(plan, playlists, DateTime.Now, analysis);
+        var pdb = BuildDatabase(plan, playlists, DateTime.Now, analysis, layout);
         var dbPath = Path.Combine(driveRoot, "PIONEER", "rekordbox", "export.pdb");
         Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
         var temp = dbPath + ".tmp";
@@ -163,8 +164,42 @@ public static class RekordboxUsbExport
     }
 
     /// <summary>Builds export.pdb for the planned tracks and playlists.</summary>
+    /// <summary>
+    /// Menu rows (table 17) for the chosen categories: hidden ones first (visibility 1, sort 0), then the shown ones in
+    /// order (visibility 0, sort 1, 2, …), as rekordbox writes them. MATCHING keeps rekordbox's own setting.
+    /// </summary>
+    public static IEnumerable<byte[]> MenuRows(PlayerLayout layout)
+    {
+        var shown = layout.Categories.Select(PlayerLayout.Id).ToList();
+        var all = PdbRows.RekordboxMenu;
+        foreach (var r in all.Where(r => !shown.Contains(r.Category)))
+            yield return PdbRows.Menu(r.Category, r.Content, r.Kind, r.Category == 27 ? r.Visibility : (byte)1, 0);
+        for (var i = 0; i < shown.Count; i++)
+            if (all.FirstOrDefault(r => r.Category == shown[i]) is { Content: > 0 } r)
+                yield return PdbRows.Menu(r.Category, r.Content, r.Kind, 0, (ushort)(i + 1));
+    }
+
+    /// <summary>
+    /// Sort rows (table 18): u16 category, u16 content, u8 visibility (0 shown, 1 hidden; rekordbox uses 2 for ARTIST),
+    /// u8 order, u16 0. Hidden ones first, then the shown ones in order.
+    /// </summary>
+    public static IEnumerable<byte[]> SortRows(PlayerLayout layout)
+    {
+        var reference = PdbRows.RekordboxTable18
+            .Select(b => (Category: (ushort)(b[0] | b[1] << 8), Content: (ushort)(b[2] | b[3] << 8), Flag: b[4]))
+            .ToList();
+        var shown = layout.Sorts.Select(PlayerLayout.Id).ToList();
+        byte[] Row(ushort category, ushort content, byte flag, byte order) =>
+            [(byte)category, (byte)(category >> 8), (byte)content, (byte)(content >> 8), flag, order, 0, 0];
+        foreach (var r in reference.Where(r => !shown.Contains(r.Category)))
+            yield return Row(r.Category, r.Content, 1, 0);
+        for (var i = 0; i < shown.Count; i++)
+            if (reference.FirstOrDefault(r => r.Category == shown[i]) is { Category: > 0 } r)
+                yield return Row(r.Category, r.Content, r.Category == 2 ? (byte)2 : (byte)0, (byte)(i + 1));
+    }
+
     public static byte[] BuildDatabase(IReadOnlyList<PlannedTrack> plan, IReadOnlyList<UsbPlaylist> playlists, DateTime now,
-        IReadOnlyDictionary<string, UsbTrackAnalysis>? analysis = null)
+        IReadOnlyDictionary<string, UsbTrackAnalysis>? analysis = null, PlayerLayout? layout = null)
     {
         var db = new PdbWriter();
         var artists = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
@@ -254,11 +289,11 @@ public static class RekordboxUsbExport
         // The player's browser is built from these two tables; without them it shows an empty list.
         foreach (var (id, unknown, name) in PdbRows.DefaultColumns)
             db.Add(PdbTable.Columns, PdbRows.Column(id, unknown, name));
-        foreach (var (category, content, kind, visibility, sort) in PdbRows.RekordboxMenu)
-            db.Add(PdbTable.Menu, PdbRows.Menu(category, content, kind, visibility, sort));
+        foreach (var row in MenuRows(layout ?? PlayerLayout.Default))
+            db.Add(PdbTable.Menu, row);
 
-        // Table 18 (sort options) and a history row, exactly as rekordbox writes them.
-        foreach (var row in PdbRows.RekordboxTable18)
+        // Table 18 (sort options) and a history row, laid out as rekordbox writes them.
+        foreach (var row in SortRows(layout ?? PlayerLayout.Default))
             db.Add(PdbTable.Unknown18, row);
         var trackCount = (uint)trackIds.Count;
         db.Add(PdbTable.History, i => PdbRows.History(trackCount, date, i));

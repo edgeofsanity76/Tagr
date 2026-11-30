@@ -516,6 +516,42 @@ public sealed class ReviewViewModel : ObservableObject
             ShowSection(null);
         }
         App.AnalysisService.Start(tracks.Select(t => t.Path).ToList());
+
+        // Auto-update: write the BPM tags once the analysis has finished.
+        if (AutoUpdate && !App.AnalysisService.IsRunning)
+            await WriteBpmAsync(tracks); // everything was analysed already
+        else if (AutoUpdate)
+        {
+            void OnFinished(object? s, EventArgs e)
+            {
+                App.AnalysisService.Finished -= OnFinished;
+                _ = WriteBpmAsync(tracks);
+            }
+            App.AnalysisService.Finished += OnFinished;
+        }
+    }
+
+    /// <summary>
+    /// Writes the detected tempo (whole BPM) to the songs' BPM tag where it differs, as one update Undo reverses.
+    /// Songs not analysed yet are skipped.
+    /// </summary>
+    public async Task WriteBpmAsync(IReadOnlyList<TrackFile> tracks)
+    {
+        var updates = tracks
+            .Select(t => (Track: t, Bpm: App.AnalysisService.Get(t.Path)?.Bpm))
+            .Where(x => x.Bpm is not null)
+            .Select(x => new TagUpdate(x.Track, x.Track.Current with { Bpm = (uint)Math.Round(x.Bpm!.Value) }))
+            .Where(u => !TagWriter.Same(u.Track.Current, u.Target))
+            .ToList();
+        if (updates.Count == 0) { StatusText = "BPM already up to date"; return; }
+        await WriteAsync(updates);
+    }
+
+    /// <summary>Writes BPM for every analysed track in the chosen tracks.</summary>
+    public async Task WriteBpmForScopeAsync()
+    {
+        var (tracks, _) = await TracksInScopeAsync();
+        await WriteBpmAsync(tracks.Where(t => !t.HasError).ToList());
     }
 
     /// <summary>Reason given to rows added by Analyse that haven't been looked up.</summary>

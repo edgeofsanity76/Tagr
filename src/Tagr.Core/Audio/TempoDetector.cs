@@ -34,10 +34,11 @@ public static class TempoDetector
     /// <summary>Below this the beat is too unclear to trust, and no grid is written (equals a rival margin of 1.25).</summary>
     public const double MinConfidence = 0.5;
 
-    /// <summary>Below <see cref="MinConfidence"/> but still the best estimate: used for a beatgrid, shown as "~".</summary>
+    /// <summary>Below <see cref="MinConfidence"/> but still the best estimate: good enough for a beatgrid.</summary>
     public const double MinUsableConfidence = 0.25;
 
-    public static TempoResult? Detect(float[] onset, double rate, float[]? bass = null)
+    /// <param name="detailed">Slower: searches the tempo in finer steps.</param>
+    public static TempoResult? Detect(float[] onset, double rate, float[]? bass = null, bool detailed = false)
     {
         var n = onset.Length;
         if (n < rate * 10) return null; // under ten seconds: not enough to go on
@@ -64,7 +65,7 @@ public static class TempoDetector
         double Prior(double bpm) => Math.Exp(-0.5 * Math.Pow(Math.Log2(bpm / 115) / 1.0, 2));
 
         double bestLag = minLag, bestScore = double.MinValue;
-        for (var lag = minLag; lag <= maxLag; lag += 0.25)
+        for (var lag = minLag; lag <= maxLag; lag += detailed ? 0.05 : 0.25)
         {
             var score = Meter(lag) * Prior(rate * 60 / lag);
             if (score > bestScore) { bestScore = score; bestLag = lag; }
@@ -83,7 +84,7 @@ public static class TempoDetector
 
         // 2. Refine tempo and phase with a comb across the whole track (handles tempos between whole frames).
         double bestBpm = coarseBpm, bestPhase = 0, bestComb = double.MinValue;
-        for (var bpm = coarseBpm * 0.97; bpm <= coarseBpm * 1.03; bpm += 0.01)
+        for (var bpm = coarseBpm * 0.97; bpm <= coarseBpm * 1.03; bpm += detailed ? 0.002 : 0.01)
         {
             var (phase, comb) = BestPhase(env, rate, bpm);
             if (comb > bestComb) { bestComb = comb; bestBpm = bpm; bestPhase = phase; }

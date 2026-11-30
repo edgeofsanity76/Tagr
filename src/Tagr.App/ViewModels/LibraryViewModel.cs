@@ -155,6 +155,15 @@ public sealed class LibraryViewModel : ObservableObject
         ApplyFilter();
     }
 
+    private bool _estimatedOnly;
+
+    /// <summary>Only songs whose BPM is an estimate (to select them all and run Detailed analysis).</summary>
+    public void SetEstimatedOnly(bool estimatedOnly)
+    {
+        _estimatedOnly = estimatedOnly;
+        ApplyFilter();
+    }
+
     public void SetIssuesOnly(bool issuesOnly)
     {
         _issuesOnly = issuesOnly;
@@ -238,7 +247,7 @@ public sealed class LibraryViewModel : ObservableObject
 
     private void ApplyFilter()
     {
-        var rows = _all.Where(r => (!_issuesOnly || r.HasIssues) && r.Matches(_filter));
+        var rows = _all.Where(r => (!_issuesOnly || r.HasIssues) && (!_estimatedOnly || r.IsBpmEstimated) && r.Matches(_filter));
         if (_sortKey is { } key)
         {
             var comparer = Comparer<IComparable>.Create((a, b) =>

@@ -87,4 +87,12 @@ public class TagMergerTests
     {
         Assert.Equal(new[] { "Album", "Year", "Genre" }, Current.MissingFields());
     }
+
+    [Fact]
+    public void Bpm_on_the_file_is_kept_when_the_provider_has_none()
+    {
+        var merged = TagMerger.Merge(new TagData { Bpm = 124 }, new TagData { Title = "Song" }, WriteMode.Overwrite);
+
+        Assert.Equal(124u, merged.Bpm);
+    }
 }

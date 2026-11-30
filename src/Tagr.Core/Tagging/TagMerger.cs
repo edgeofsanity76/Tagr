@@ -18,6 +18,7 @@ public static class TagMerger
             Year = Prefer(proposed.Year, current.Year),
             Genre = Prefer(proposed.Genre, current.Genre),
             TrackNumber = Prefer(proposed.TrackNumber, current.TrackNumber),
+            Bpm = Prefer(proposed.Bpm, current.Bpm),
         },
         WriteMode.FillIn => new TagData
         {
@@ -28,6 +29,7 @@ public static class TagMerger
             Year = Prefer(current.Year, proposed.Year),
             Genre = Prefer(current.Genre, proposed.Genre),
             TrackNumber = Prefer(current.TrackNumber, proposed.TrackNumber),
+            Bpm = Prefer(current.Bpm, proposed.Bpm),
         },
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };

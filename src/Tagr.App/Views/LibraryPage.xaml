@@ -98,6 +98,7 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                 <ToggleSwitch OnContent="Incomplete only" OffContent="Incomplete only" Toggled="IssuesOnly_Toggled" />
+                <ToggleSwitch OnContent="Estimated BPM only" OffContent="Estimated BPM only" Toggled="EstimatedOnly_Toggled" />
                 <AutoSuggestBox Width="300" PlaceholderText="Filter"
                                 QueryIcon="Find" TextChanged="Filter_TextChanged" />
             </StackPanel>
@@ -206,7 +207,7 @@
                                 <TextBlock Grid.Column="7" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.DiscVisible, Mode=OneWay}" Text="{x:Bind Disc}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="8" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.ComposerVisible, Mode=OneWay}" Text="{x:Bind Composer}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="9" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.CommentVisible, Mode=OneWay}" Text="{x:Bind Comment}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="10" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.BpmVisible, Mode=OneWay}" Text="{x:Bind BpmText, Mode=OneWay}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="10" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.BpmVisible, Mode=OneWay}" Text="{x:Bind BpmText, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind BpmTooltip, Mode=OneWay}" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="11" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.KeyVisible, Mode=OneWay}" Text="{x:Bind KeyText, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind KeyTooltip, Mode=OneWay}" />
                                 <TextBlock Grid.Column="12" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.DurationVisible, Mode=OneWay}" Text="{x:Bind DurationText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="13" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.BitrateVisible, Mode=OneWay}" Text="{x:Bind BitrateText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

@@ -29,6 +29,7 @@ public static class TagWriter
         if (!Same(from.Year, to.Year)) tag.Year = to.Year ?? 0;
         if (!Same(from.Genre, to.Genre)) tag.Genres = ToArray(to.Genre);
         if (!Same(from.TrackNumber, to.TrackNumber)) tag.Track = to.TrackNumber ?? 0;
+        if (!Same(from.Bpm, to.Bpm)) tag.BeatsPerMinute = to.Bpm ?? 0;
 
         file.Save();
         return true;
@@ -51,13 +52,14 @@ public static class TagWriter
             Year = Same(c.Year, entry.After.Year) ? entry.Before.Year : c.Year,
             Genre = Same(c.Genre, entry.After.Genre) ? entry.Before.Genre : c.Genre,
             TrackNumber = Same(c.TrackNumber, entry.After.TrackNumber) ? entry.Before.TrackNumber : c.TrackNumber,
+            Bpm = Same(c.Bpm, entry.After.Bpm) ? entry.Before.Bpm : c.Bpm,
         };
         return WriteChanges(entry.Path, c, target);
     }
 
     public static bool Same(TagData a, TagData b) =>
         Same(a.Title, b.Title) && Same(a.Artist, b.Artist) && Same(a.AlbumArtist, b.AlbumArtist) && Same(a.Album, b.Album)
-        && Same(a.Year, b.Year) && Same(a.Genre, b.Genre) && Same(a.TrackNumber, b.TrackNumber);
+        && Same(a.Year, b.Year) && Same(a.Genre, b.Genre) && Same(a.TrackNumber, b.TrackNumber) && Same(a.Bpm, b.Bpm);
 
     private static bool Same(string? a, string? b) =>
         string.Equals(string.IsNullOrWhiteSpace(a) ? null : a.Trim(), string.IsNullOrWhiteSpace(b) ? null : b.Trim(), StringComparison.Ordinal);

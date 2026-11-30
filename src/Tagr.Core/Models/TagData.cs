@@ -11,6 +11,9 @@ public sealed record TagData
     public string? Genre { get; init; }
     public uint? TrackNumber { get; init; }
 
+    /// <summary>Tempo (TBPM), whole beats per minute as ID3 stores it.</summary>
+    public uint? Bpm { get; init; }
+
     public static TagData Empty { get; } = new();
 
     /// <summary>Names of the important tags that have no value.</summary>

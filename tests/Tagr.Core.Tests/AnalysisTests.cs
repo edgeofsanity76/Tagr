@@ -36,6 +36,17 @@ public class AnalysisTests
 
     [Theory]
     [InlineData(128.0)]
+    [InlineData(97.3)]
+    public void Detailed_detection_finds_the_tempo_too(double bpm)
+    {
+        var tempo = TempoDetector.Detect(Beat(bpm, 120), Rate, detailed: true);
+
+        Assert.NotNull(tempo);
+        Assert.InRange(tempo!.Bpm, bpm - 0.05, bpm + 0.05);
+    }
+
+    [Theory]
+    [InlineData(128.0)]
     [InlineData(100.0)]
     [InlineData(124.5)]
     [InlineData(90.0)]

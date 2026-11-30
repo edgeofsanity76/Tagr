@@ -83,4 +83,7 @@ public sealed partial class LibraryPage : Page
 
     private void IssuesOnly_Toggled(object sender, RoutedEventArgs e) =>
         ViewModel.SetIssuesOnly(((ToggleSwitch)sender).IsOn);
+
+    private void EstimatedOnly_Toggled(object sender, RoutedEventArgs e) =>
+        ViewModel.SetEstimatedOnly(((ToggleSwitch)sender).IsOn);
 }

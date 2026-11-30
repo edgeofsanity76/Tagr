@@ -78,6 +78,7 @@ public sealed class LibraryScanner
                 Year = tag.Year == 0 ? null : tag.Year,
                 Genre = Clean(tag.FirstGenre),
                 TrackNumber = tag.Track == 0 ? null : tag.Track,
+                Bpm = tag.BeatsPerMinute == 0 ? null : tag.BeatsPerMinute,
             };
             var length = file.Properties?.Duration ?? TimeSpan.Zero;
             var extra = new TrackExtra(tag.Disc == 0 ? null : tag.Disc, Clean(tag.FirstComposer), Clean(tag.Comment),
