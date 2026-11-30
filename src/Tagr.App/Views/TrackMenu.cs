@@ -9,7 +9,7 @@ using Tagr.Core.Tagging;
 namespace Tagr.App.Views;
 
 /// <summary>
-/// Right-click menu for track lists: Play, Add to playlist, Look up tags, Edit tags, Analyse again, Show in Explorer,
+/// Right-click menu for track lists: Play, Add to playlist, Look up tags, Edit tags, Analyse, Show in Explorer,
 /// and Remove (on playlists). Works on the selected rows; right-clicking a row that isn't selected selects it.
 /// </summary>
 internal static class TrackMenu
@@ -77,8 +77,7 @@ internal static class TrackMenu
             await App.Review.MatchAsync(tracks);
         }));
         menu.Items.Add(Item("Edit tags…", "", async () => await EditAsync(root, tracks)));
-        menu.Items.Add(Item("Analyse again", "", () => App.AnalysisService.Reanalyse(tracks.Select(t => t.Path).ToList())));
-        menu.Items.Add(Item("Detailed analysis", "", () => App.AnalysisService.Reanalyse(tracks.Select(t => t.Path).ToList(), detailed: true)));
+        menu.Items.Add(Item("Analyse", "", () => App.AnalysisService.Reanalyse(tracks.Select(t => t.Path).ToList())));
         menu.Items.Add(Item("Write BPM", "", async () => await App.Review.WriteBpmAsync(tracks)));
         menu.Items.Add(Item("Show in Explorer", "", () =>
             System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{tracks[0].Path}\"")));

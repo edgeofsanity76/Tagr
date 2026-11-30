@@ -20,6 +20,7 @@ public sealed partial class SettingsPage : Page
 
         ParallelismBox.Value = App.Settings.MaxParallelism;
         AnalysisButtons.SelectedIndex = (int)App.Settings.AnalysisPriority;
+        DetailedBox.IsChecked = App.Settings.DetailedAnalysis;
 
         _loaded = true;
     }
@@ -42,6 +43,13 @@ public sealed partial class SettingsPage : Page
         App.Settings.AnalysisPriority = (Core.Settings.AnalysisPriority)AnalysisButtons.SelectedIndex;
         App.SaveSettings();
         App.AnalysisService.Restart(); // apply the new priority to work in progress
+    }
+
+    private void Detailed_Changed(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (!_loaded) return;
+        App.Settings.DetailedAnalysis = DetailedBox.IsChecked == true;
+        App.SaveSettings();
     }
 
     private void Parallelism_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)

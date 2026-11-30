@@ -24,6 +24,8 @@
                         <x:String>Normal</x:String>
                         <x:String>High (fastest)</x:String>
                     </RadioButtons>
+                    <CheckBox x:Name="DetailedBox" Content="Detailed analysis" Checked="Detailed_Changed" Unchecked="Detailed_Changed"
+                              ToolTipService.ToolTip="Slower, more accurate" />
                 </StackPanel>
             </Border>
 

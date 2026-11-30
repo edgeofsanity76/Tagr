@@ -204,7 +204,7 @@ public sealed class LibraryViewModel : ObservableObject
 
     private bool _estimatedOnly;
 
-    /// <summary>Only songs whose BPM is an estimate (to select them all and run Detailed analysis).</summary>
+    /// <summary>Only songs whose BPM is an estimate (to select them all and analyse them again).</summary>
     public void SetEstimatedOnly(bool estimatedOnly)
     {
         _estimatedOnly = estimatedOnly;

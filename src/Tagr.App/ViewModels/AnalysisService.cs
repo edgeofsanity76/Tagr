@@ -133,7 +133,7 @@ public sealed class AnalysisService : ObservableObject
                         SetState(path, new AnalysisState(AnalysisPhase.Running));
                         var last = 0.0;
                         bool detailed;
-                        lock (_detailed) detailed = _detailed.Remove(path);
+                        lock (_detailed) detailed = _detailed.Remove(path) | App.Settings.DetailedAnalysis;
                         var a = App.Analysis.GetOrAnalyze(path, cts.Token, f =>
                         {
                             if (f - last < 0.02) return; // a few dozen updates per song at most

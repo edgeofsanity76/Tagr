@@ -14,6 +14,9 @@ public sealed class AppSettings
     /// <summary>Write confident matches as soon as the lookup finishes, without Apply.</summary>
     public bool AutoUpdate { get; set; }
 
+    /// <summary>Use the slower, more thorough tempo detection for every analysis.</summary>
+    public bool DetailedAnalysis { get; set; } = true;
+
     /// <summary>Library columns shown, by key (empty = the defaults).</summary>
     public List<string> LibraryColumns { get; set; } = [];
 
