@@ -99,7 +99,7 @@ public sealed class MatchRow : AnalysedRow
     {
         ReviewSection.NeedsDecision => "Check",
         ReviewSection.Ready => "Ready",
-        ReviewSection.NoMatch => "No match",
+        ReviewSection.NoMatch => "No changes",
         _ => "Up to date",
     };
 

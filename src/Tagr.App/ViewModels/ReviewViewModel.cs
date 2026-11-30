@@ -337,7 +337,7 @@ public sealed class ReviewViewModel : ObservableObject
     public string AllHeader => $"All ({_rows.Count:N0})";
     public string DecisionHeader => $"Check ({Count(ReviewSection.NeedsDecision)})";
     public string ReadyHeader => $"Ready ({Count(ReviewSection.Ready)})";
-    public string NoMatchHeader => $"No match ({Count(ReviewSection.NoMatch)})";
+    public string NoMatchHeader => $"No changes ({Count(ReviewSection.NoMatch)})";
     public string UpToDateHeader => $"Up to date ({Count(ReviewSection.UpToDate)})";
 
     public int ApplyCount => _rows.Count(r => r.WillApply);
@@ -413,7 +413,7 @@ public sealed class ReviewViewModel : ObservableObject
         {
             await service.MatchAsync(tracks, App.Settings.MaxParallelism, progress, _cts.Token, _incoming.Enqueue);
             FlushIncoming();
-            StatusText = $"{Count(ReviewSection.Ready):N0} ready · {Count(ReviewSection.NoMatch):N0} not found";
+            StatusText = $"{Count(ReviewSection.Ready):N0} ready · {Count(ReviewSection.NoMatch):N0} no changes";
         }
         catch (OperationCanceledException)
         {
@@ -484,7 +484,7 @@ public sealed class ReviewViewModel : ObservableObject
             SetRows(_rows.Where(r => !toApply.Contains(r) || failed.Contains(r.Track.Path)));
 
             StatusText = outcome.Failures.Count == 0
-                ? $"Updated {outcome.Updated.Count:N0}" + (confidentOnly ? $" automatically · {Count(ReviewSection.NoMatch):N0} not found" : "")
+                ? $"Updated {outcome.Updated.Count:N0}" + (confidentOnly ? $" automatically · {Count(ReviewSection.NoMatch):N0} no changes" : "")
                 : $"Updated {outcome.Updated.Count:N0} · {outcome.Failures.Count:N0} failed ({outcome.Failures[0].Message})";
         }
         catch (OperationCanceledException)

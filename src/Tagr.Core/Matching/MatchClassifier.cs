@@ -5,7 +5,7 @@ namespace Tagr.Core.Matching;
 /// <summary>
 /// Ranks candidates and picks one by itself, never asking: from the results by the same artist (any artist when the
 /// file has none) it takes the earliest release of the song, preferring the title exactly as written over
-/// "Remastered", "Live" or edit versions. Covers by a clearly different artist are never picked: "Not found".
+/// "Remastered", "Live" or edit versions. Covers by a clearly different artist are never picked ("No changes").
 /// </summary>
 public static class MatchClassifier
 {
@@ -26,7 +26,7 @@ public static class MatchClassifier
             .ToList();
 
         if (scored.Count == 0)
-            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No results");
+            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No changes");
 
         // Pick from results by the same artist (loosely: "feat.", "&"/"and", "The" and the artist in the file name
         // all count), the same title first. Only when the file has no artist at all may any artist be picked.
@@ -38,7 +38,7 @@ public static class MatchClassifier
         var song = sameTitle.Count > 0 ? sameTitle : byArtist;
 
         if (song.Count == 0)
-            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "Not found");
+            return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No changes");
 
         // Titled exactly as the song first (if any are), then the earliest release, then the best score.
         bool Exact(ScoredCandidate c) =>
