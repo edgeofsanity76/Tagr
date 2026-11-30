@@ -202,7 +202,7 @@ public sealed partial class PlaylistsPage : Page
                 Text = $"Tagr will copy {ViewModel.Rows.Count:N0} songs (about {size:N0} MB) to {root}Contents and write the playlist \"{ViewModel.SafeName}\" " +
                        $"to {root}PIONEER\\rekordbox\\export.pdb.\n\n" +
                        (existing
-                           ? "⚠ This drive already has a rekordbox export. It will be REPLACED by this playlist (songs already in Contents are kept). Use a spare drive if you want to keep it.\n\n"
+                           ? "⚠ This drive already has a rekordbox export. It will be REPLACED by this playlist (songs already in Contents are kept), and the newer-format copies rekordbox adds (exportExt.pdb, exportLibrary.db) are removed because they would still list the old playlist. Use a spare drive if you want to keep it.\n\n"
                            : "") +
                        "Each song is analysed for waveforms, and gets a beatgrid and BPM when its beat is clear (songs analysed before are quick). Try it on a spare drive first.",
             },

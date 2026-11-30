@@ -94,6 +94,15 @@ public static class RekordboxUsbExport
         var temp = dbPath + ".tmp";
         await File.WriteAllBytesAsync(temp, pdb, cancellationToken).ConfigureAwait(false);
         File.Move(temp, dbPath, overwrite: true);
+        
+        // rekordbox adds newer-format copies of the library (exportExt.pdb, exportLibrary.db) when it opens a stick.
+        // After replacing export.pdb they would still describe the old playlist, so rekordbox and newer players would
+        // show the wrong songs: remove them (rekordbox recreates them from export.pdb next time it opens the stick).
+        foreach (var stale in new[] { "exportExt.pdb", "exportLibrary.db" })
+        {
+            var path = Path.Combine(driveRoot, "PIONEER", "rekordbox", stale);
+            if (File.Exists(path)) File.Delete(path);
+        }
 
         return new UsbExportResult(plan.Count, copied, playlists.Count, dbPath) { Analysed = analysed, WithBeatgrid = withGrid };
     }
