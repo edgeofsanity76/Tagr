@@ -13,6 +13,7 @@
             <RowDefinition Height="48" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Grid x:Name="AppTitleBar" Padding="16,0,0,0">
@@ -37,6 +38,33 @@
             </NavigationView.MenuItems>
             <Frame x:Name="ContentFrame" SizeChanged="ContentFrame_SizeChanged" />
         </NavigationView>
+
+        <!-- Status bar: analysis and lookup progress, whichever page is open -->
+        <Border Grid.Row="3" Padding="16,4,16,6" MinHeight="30"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <Grid ColumnSpacing="24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <ProgressBar Width="140" VerticalAlignment="Center" Value="{x:Bind Analysis.Progress, Mode=OneWay}" Visibility="{x:Bind Analysis.IsRunning, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind Analysis.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Analysis.CurrentSong, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" VerticalAlignment="Center"
+                               MaxWidth="320" TextTrimming="CharacterEllipsis" />
+                    <HyperlinkButton Content="Stop" Padding="4,0" Click="StopAnalysis_Click" Visibility="{x:Bind Analysis.IsRunning, Mode=OneWay}" />
+                    <HyperlinkButton Content="Resume" Padding="4,0" Click="ResumeAnalysis_Click" Visibility="{x:Bind Analysis.CanResume, Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <ProgressBar Width="140" VerticalAlignment="Center" Value="{x:Bind Review.ProgressValue, Mode=OneWay}" Visibility="{x:Bind Review.IsBusy, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind Review.ProgressText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Visibility="{x:Bind Review.IsLookingUp, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind Review.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" VerticalAlignment="Center"
+                               MaxWidth="480" TextTrimming="CharacterEllipsis" />
+                    <HyperlinkButton Content="Stop" Padding="4,0" Click="StopLookup_Click" Visibility="{x:Bind Review.IsBusy, Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
+        </Border>
 
         <!-- Player: appears once something is playing -->
         <Border Grid.Row="2" Padding="16,8,16,10" Visibility="{x:Bind Player.HasQueue, Mode=OneWay}"

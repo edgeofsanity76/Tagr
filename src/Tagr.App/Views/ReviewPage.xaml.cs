@@ -33,10 +33,7 @@ public sealed partial class ReviewPage : Page
     public AnalysisService Analysis => App.AnalysisService;
 
     private async void EditTags_Click(object sender, RoutedEventArgs e) => await TrackMenu.EditSelectionAsync(Results, r => (r as MatchRow)?.Track);
-    private async void WriteBpm_Click(object sender, RoutedEventArgs e) => await ViewModel.WriteBpmForScopeAsync();
     private async void Analyse_Click(object sender, RoutedEventArgs e) => await ViewModel.AnalyseAsync();
-    private void StopAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Stop();
-    private void ResumeAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Resume();
 
     public ReviewViewModel ViewModel => App.Review;
 
@@ -121,7 +118,6 @@ public sealed partial class ReviewPage : Page
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
 
-    private void AcceptAll_Click(object sender, RoutedEventArgs e) => ViewModel.AcceptAllInSection(true);
 
     private void ClearAll_Click(object sender, RoutedEventArgs e) => ViewModel.AcceptAllInSection(false);
 }

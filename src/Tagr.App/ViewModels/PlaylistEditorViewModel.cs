@@ -12,6 +12,7 @@ public sealed class PlaylistRow : AnalysedRow
     {
         Track = track;
         Analysis = App.AnalysisService.Get(track.Track.Path);
+        State = App.AnalysisService.GetState(track.Track.Path);
     }
 
     private int _number;

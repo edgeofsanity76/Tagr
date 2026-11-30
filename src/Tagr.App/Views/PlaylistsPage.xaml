@@ -258,8 +258,11 @@
                                         <TextBlock Text="{x:Bind Artist}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7"
                                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
-                                    <Image Grid.Column="2" Source="{x:Bind Waveform, Mode=OneWay}" Width="120" Height="24" Stretch="Fill"
-                                           HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
+                                    <Grid Grid.Column="2" Width="120" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}">
+                                        <Image Source="{x:Bind Waveform, Mode=OneWay}" Stretch="Fill" />
+                                        <ProgressBar Value="{x:Bind StateProgress, Mode=OneWay}" Visibility="{x:Bind IsAnalysing, Mode=OneWay}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Bind StateText, Mode=OneWay}" Visibility="{x:Bind ShowStateText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" VerticalAlignment="Center" />
+                                    </Grid>
                                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"><TextBlock Text="{x:Bind BpmText, Mode=OneWay}" VerticalAlignment="Center" /><FontIcon Glyph="&#xE7BA;" FontSize="12" Width="16" Height="16" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind IsBpmEstimated, Mode=OneWay}" ToolTipService.ToolTip="Estimated" VerticalAlignment="Center" /></StackPanel>
                                     <TextBlock Grid.Column="4" Text="{x:Bind KeyText, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="5" Text="{x:Bind Year}" VerticalAlignment="Center" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />

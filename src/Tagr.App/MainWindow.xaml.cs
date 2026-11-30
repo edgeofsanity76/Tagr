@@ -22,6 +22,12 @@ public sealed partial class MainWindow : Window
     }
 
     public ViewModels.PlayerViewModel Player => App.Player;
+    public ViewModels.AnalysisService Analysis => App.AnalysisService;
+    public ViewModels.ReviewViewModel Review => App.Review;
+
+    private void StopAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Stop();
+    private void ResumeAnalysis_Click(object sender, RoutedEventArgs e) => Analysis.Resume();
+    private void StopLookup_Click(object sender, RoutedEventArgs e) => Review.Cancel();
 
     /// <summary>Narrow or wide layout, from the width the pages get.</summary>
     public ViewModels.AdaptiveLayout Layout => ViewModels.AdaptiveLayout.Current;

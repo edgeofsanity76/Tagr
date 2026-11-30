@@ -151,4 +151,36 @@ public class MatchingTests
         Assert.Equal("Wonderwall - Remastered", result.Suggested!.Tags.Title);
         Assert.Equal(1995u, result.Suggested.Tags.Year);
     }
+
+    [Fact]
+    public void An_acoustic_or_live_version_is_not_picked_for_the_original()
+    {
+        var track = new TrackFile("x.mp3", new TagData { Title = "Take on Me", Artist = "a-ha" }, new ParsedName(null, "x", null));
+        var result = MatchClassifier.Classify(track, track.ToQuery(),
+        [
+            Candidate("a-ha", "Take On Me (2017 Acoustic)", "Take On Me (2017 Acoustic)", 2017, "Pop"),
+            Candidate("a-ha", "Take on Me - Live", "Live in South America", 2020, "Pop"),
+        ]);
+
+        Assert.Equal(MatchStatus.NoMatch, result.Status);
+    }
+
+    [Fact]
+    public void A_different_song_by_the_same_artist_is_never_picked()
+    {
+        var track = new TrackFile("x.mp3", new TagData { Title = "Take on Me", Artist = "a-ha" }, new ParsedName(null, "x", null));
+        var result = MatchClassifier.Classify(track, track.ToQuery(), [Candidate("a-ha", "The Sun Always Shines on T.V.", "Hunting High and Low", 1985)]);
+
+        Assert.Equal(MatchStatus.NoMatch, result.Status);
+    }
+
+    [Theory]
+    [InlineData("Take On Me (2017 Acoustic)", true)]
+    [InlineData("Wonderwall - Live", true)]
+    [InlineData("Blue Monday [Remix]", true)]
+    [InlineData("Wonderwall - Remastered", false)]
+    [InlineData("Song 2 (2012 Remaster)", false)]
+    [InlineData("Take on Me", false)]
+    public void Versions_are_recognised(string title, bool variant) =>
+        Assert.Equal(variant, MatchClassifier.IsVariant(title));
 }

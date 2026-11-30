@@ -26,6 +26,7 @@ public abstract class AnalysedRow : ObservableObject
             OnPropertyChanged(nameof(KeyText));
             OnPropertyChanged(nameof(KeyTooltip));
             OnPropertyChanged(nameof(Waveform));
+            OnAnalysisChanged();
         }
     }
 
@@ -60,6 +61,9 @@ public abstract class AnalysedRow : ObservableObject
     public double StateProgress => _state.Fraction * 100;
     public string StateText => _state.Phase switch { AnalysisPhase.Queued => "Queued", AnalysisPhase.Failed => "Failed", _ => "" };
     public Microsoft.UI.Xaml.Visibility ShowStateText => StateText.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    /// <summary>Called when the analysis arrives or changes.</summary>
+    protected virtual void OnAnalysisChanged() { }
 
     /// <summary>"124.00 BPM · Am · 8A" for lists without separate columns.</summary>
     public string BpmKeyText => _analysis is null ? "" :

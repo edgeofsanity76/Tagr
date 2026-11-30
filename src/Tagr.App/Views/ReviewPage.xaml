@@ -42,13 +42,6 @@
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="2">
                 <TextBlock Text="Analyse &amp; Tag" Style="{StaticResource TitleTextBlockStyle}" />
-                <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" Opacity="0.7" TextWrapping="Wrap" />
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <ProgressBar Width="160" VerticalAlignment="Center" Value="{x:Bind Analysis.Progress, Mode=OneWay}" Visibility="{x:Bind Analysis.IsRunning, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind Analysis.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" VerticalAlignment="Center" />
-                    <HyperlinkButton Content="Stop" Padding="4,0" Click="StopAnalysis_Click" Visibility="{x:Bind Analysis.IsRunning, Mode=OneWay}" />
-                    <HyperlinkButton Content="Resume" Padding="4,0" Click="ResumeAnalysis_Click" Visibility="{x:Bind Analysis.CanResume, Mode=OneWay}" />
-                </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Button Click="Cancel_Click" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">Cancel</Button>
@@ -70,7 +63,6 @@
                         <TextBlock Text="Edit tags" />
                     </StackPanel>
                 </Button>
-                <Button Click="WriteBpm_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">Write BPM</Button>
                 <Button Click="Analyse_Click" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE9D9;" FontSize="14" />
@@ -87,7 +79,7 @@
         </Grid>
 
         <!-- Progress: the bar shows while looking up or writing; the count shows while looking up -->
-        <Grid Grid.Row="1" ColumnSpacing="12" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
+        <Grid Grid.Row="1" ColumnSpacing="12" Visibility="Collapsed">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -115,7 +107,7 @@
 
         <!-- Tabs, then filter, grouping and bulk actions -->
         <StackPanel Grid.Row="3" Spacing="8">
-        <SelectorBar x:Name="Sections" SelectionChanged="Sections_SelectionChanged">
+        <SelectorBar x:Name="Sections" SelectionChanged="Sections_SelectionChanged" Visibility="Collapsed">
             <SelectorBarItem Text="{x:Bind ViewModel.AllHeader, Mode=OneWay}" />
             <SelectorBarItem Text="{x:Bind ViewModel.DecisionHeader, Mode=OneWay}" Visibility="Collapsed" />
             <SelectorBarItem Text="{x:Bind ViewModel.ReadyHeader, Mode=OneWay}" />
@@ -163,7 +155,6 @@
                 <x:String>Group by genre</x:String>
                 <x:String>Group by folder</x:String>
             </ComboBox>
-            <Button Grid.Column="7" VerticalAlignment="Center" Click="AcceptAll_Click">Accept all</Button>
             <Button Grid.Column="8" VerticalAlignment="Center" Click="ClearAll_Click">Clear all</Button>
         </ctl:WrapPanel>
         </StackPanel>
@@ -196,7 +187,7 @@
                         <ColumnDefinition Width="2*" />
                         <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px64, Mode=OneWay}" />
                         <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star1_5, Mode=OneWay}" />
-                        <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px120, Mode=OneWay}" />
+                        <ColumnDefinition Width="0" />
                         <ColumnDefinition Width="4*" />
                         <ColumnDefinition Width="140" />
                     </Grid.ColumnDefinitions>
@@ -205,7 +196,7 @@
                     <Button Grid.Column="3" Style="{StaticResource HeadingButton}" Tag="Album" Click="GroupHeading_Click">Album</Button>
                     <Button Grid.Column="4" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Year" Click="GroupHeading_Click">Year</Button>
                     <Button Grid.Column="5" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Genre" Click="GroupHeading_Click">Genre</Button>
-                    <Button Grid.Column="6" Style="{StaticResource HeadingButton}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Tag="Status" Click="GroupHeading_Click">Status</Button>
+                    <Button Grid.Column="6" Style="{StaticResource HeadingButton}" Visibility="Collapsed" Tag="Status" Click="GroupHeading_Click">Status</Button>
                     <TextBlock Grid.Column="7" Text="Suggested match" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                     <TextBlock Grid.Column="8" Text="Analysis" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                 </Grid>
@@ -231,7 +222,7 @@
                                     <ColumnDefinition Width="2*" />
                                     <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px64, Mode=OneWay}" />
                                     <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star1_5, Mode=OneWay}" />
-                                    <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px120, Mode=OneWay}" />
+                                    <ColumnDefinition Width="0" />
                                     <ColumnDefinition Width="4*" />
                                     <ColumnDefinition Width="140" />
                                 </Grid.ColumnDefinitions>
@@ -265,7 +256,7 @@
                                 <TextBox Grid.Column="5" Style="{StaticResource InlineEdit}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}"
                                          Text="{x:Bind GenreValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                          PlaceholderText="{x:Bind GenrePlaceholder, Mode=OneWay}" />
-                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Margin="0,4,0,0"
+                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Visibility="Collapsed" Margin="0,4,0,0"
                                             ToolTipService.ToolTip="{x:Bind Reason}">
                                     <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{x:Bind StatusBrush}" />
                                     <TextBlock Text="{x:Bind StatusText}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
@@ -274,7 +265,7 @@
                                     <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Match"
                                               ItemsSource="{x:Bind CandidateLabels}"
                                               SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}"
-                                              Visibility="{x:Bind HasCandidates}" />
+                                              Visibility="{x:Bind HasProposal, Mode=OneWay}" />
                                     <!-- One line; point at it to see every change in full -->
                                     <TextBlock Text="{x:Bind ChangesSummary, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
                                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Opacity="0.8"

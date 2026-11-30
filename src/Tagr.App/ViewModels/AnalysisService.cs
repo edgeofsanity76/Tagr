@@ -59,9 +59,14 @@ public sealed class AnalysisService : ObservableObject
     public string StatusText => IsRunning ? $"Analysing {_done:N0} of {_total:N0}" : CanResume ? "Analysis stopped" : "";
 
     /// <summary>Stopped part-way: some songs still to do.</summary>
-    public bool CanResume => !IsRunning && _requested.Any(p => !_results.ContainsKey(p));
+    public bool CanResume => !IsRunning && _jobs.CanResume(_results.ContainsKey);
 
-    private IReadOnlyList<string> _requested = [];
+    private readonly AnalysisJobs _jobs = new();
+    private ConcurrentQueue<string>? _queue;
+    private string _current = "";
+
+    /// <summary>The song being analysed now (file name), for the status bar.</summary>
+    public string CurrentSong => IsRunning ? _current : "";
 
     /// <summary>Shows what has already been analysed (reads the cache only, never analyses).</summary>
     public void LoadCached(IReadOnlyList<string> paths)
@@ -80,12 +85,17 @@ public sealed class AnalysisService : ObservableObject
     }
 
     /// <summary>Stops analysis; <see cref="Resume"/> carries on later (finished songs are kept).</summary>
-    public void Stop() { Cancel(); RaiseState(); }
+    public void Stop()
+    {
+        _jobs.Stop(_results.ContainsKey);
+        Cancel();
+        RaiseState();
+    }
 
-    public void Resume() => Start(_requested);
+    public void Resume() => Run(_jobs.Resume());
 
     /// <summary>Applies a changed priority setting to analysis in progress.</summary>
-    public void Restart() { if (IsRunning) Start(_requested); }
+    public void Restart() { if (IsRunning) Run(_jobs.Current); }
 
     private void RaiseState() { OnPropertyChanged(nameof(CanResume)); OnPropertyChanged(nameof(StatusText)); }
 
@@ -97,16 +107,35 @@ public sealed class AnalysisService : ObservableObject
     /// <summary>Raised on the UI thread when a run finishes (not when it is stopped).</summary>
     public event EventHandler? Finished;
 
-    public void Start(IReadOnlyList<string> paths)
+    /// <summary>Starts a new run of exactly these songs (a stopped run stays stopped until Resume).</summary>
+    public void Start(IReadOnlyList<string> paths) => Run(_jobs.Start(paths));
+
+    /// <summary>Adds songs to the run in progress, or starts a run of just these songs.</summary>
+    public void Add(IReadOnlyList<string> paths)
     {
-        _requested = paths;
+        if (!IsRunning || _queue is null)
+        {
+            Start(paths);
+            return;
+        }
+        foreach (var p in _jobs.Add(paths).Where(p => !_results.ContainsKey(p)))
+        {
+            SetState(p, new AnalysisState(AnalysisPhase.Queued));
+            _queue.Enqueue(p);
+            Interlocked.Increment(ref _total);
+        }
+        RaiseProgress();
+    }
+
+    private void Run(IReadOnlyList<string> paths)
+    {
         Cancel();
         var todo = paths.Where(p => !_results.ContainsKey(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (todo.Count == 0) return;
         foreach (var p in todo) SetState(p, new AnalysisState(AnalysisPhase.Queued));
 
         var cts = _cts = new CancellationTokenSource();
-        var queue = new ConcurrentQueue<string>(todo);
+        var queue = _queue = new ConcurrentQueue<string>(todo);
         _done = 0;
         _total = todo.Count;
         IsRunning = true;
@@ -131,6 +160,7 @@ public sealed class AnalysisService : ObservableObject
                     try
                     {
                         SetState(path, new AnalysisState(AnalysisPhase.Running));
+                        _current = Path.GetFileNameWithoutExtension(path);
                         var last = 0.0;
                         bool detailed;
                         lock (_detailed) detailed = _detailed.Remove(path) | App.Settings.DetailedAnalysis;
@@ -160,7 +190,10 @@ public sealed class AnalysisService : ObservableObject
                     {
                         if (_cts != cts) return;
                         Finish();
-                        if (!cts.IsCancellationRequested) Finished?.Invoke(this, EventArgs.Empty);
+                        if (cts.IsCancellationRequested) return;
+                        if (!queue.IsEmpty) { Run(queue.ToList()); return; } // songs added just as the workers finished
+                        _jobs.Finish();
+                        Finished?.Invoke(this, EventArgs.Empty);
                     });
             })
             {
@@ -181,7 +214,7 @@ public sealed class AnalysisService : ObservableObject
             App.Analysis.Forget(p);
             if (detailed) lock (_detailed) _detailed.Add(p);
         }
-        Start(_requested.Concat(paths).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+        Add(paths);
     }
 
     /// <summary>Analyses songs that haven't been, and gives songs with an estimated tempo a detailed analysis.</summary>
@@ -193,7 +226,7 @@ public sealed class AnalysisService : ObservableObject
             App.Analysis.Forget(p);
             lock (_detailed) _detailed.Add(p);
         }
-        Start(_requested.Concat(missing).Concat(estimated).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+        Add(missing.Concat(estimated).ToList());
     }
 
     public void Cancel()
@@ -235,6 +268,7 @@ public sealed class AnalysisService : ObservableObject
 
     private void RaiseProgress()
     {
+        OnPropertyChanged(nameof(CurrentSong));
         OnPropertyChanged(nameof(Progress));
         OnPropertyChanged(nameof(StatusText));
     }

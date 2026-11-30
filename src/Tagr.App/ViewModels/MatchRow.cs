@@ -54,8 +54,8 @@ public sealed class MatchRow : AnalysedRow
         Analysis = App.AnalysisService.Get(result.Track.Path);
         State = App.AnalysisService.GetState(result.Track.Path);
 
-        _isAccepted = Section == ReviewSection.Ready
-                      || (Section == ReviewSection.NeedsDecision && result.Suggested is { Score: >= MatchClassifier.ConfidentScore } && HasChanges);
+        // Tagr's own pick is ticked; Apply writes it if it changes anything (including a BPM analysed later).
+        _isAccepted = result.Status == MatchStatus.Confident;
     }
 
     public MatchResult Result { get; }
@@ -159,7 +159,16 @@ public sealed class MatchRow : AnalysedRow
     private TagData? MatchedTags => Selected is { } s ? TagMerger.Merge(Track.Current, s.Tags, _mode) : null;
 
     /// <summary>The tags that Apply would write: the chosen match (if any) with typed-in values on top.</summary>
-    public TagData? Proposed => MatchedTags is { } m ? _edits.ApplyTo(m) : HasEdits ? _edits.ApplyTo(Track.Current) : null;
+    public TagData? Proposed => WithBpm(MatchedTags is { } m ? _edits.ApplyTo(m) : HasEdits ? _edits.ApplyTo(Track.Current) : null);
+
+    // The detected tempo goes in the BPM tag too (whole beats, as ID3 stores it).
+    private TagData? WithBpm(TagData? tags) =>
+        tags is not null && Analysis?.Bpm is { } bpm ? tags with { Bpm = (uint)Math.Round(bpm) } : tags;
+
+    protected override void OnAnalysisChanged() => RaiseProposalChanged();
+
+    /// <summary>A match was picked (the match box and changes line are left blank otherwise).</summary>
+    public bool HasProposal => Proposed is not null;
 
     public bool HasChanges => Proposed is { } p && !TagWriter.Same(Track.Current, p);
 
@@ -172,11 +181,11 @@ public sealed class MatchRow : AnalysedRow
     {
         get
         {
-            if (Proposed is null) return IsLookedUp ? "No changes" : "";
+            if (Proposed is null) return "";
             var changed = Changes().Select(c => c.Name).ToList();
             var text = changed.Count switch
             {
-                0 => "Already up to date",
+                0 => "",
                 1 => $"1 change: {changed[0]}",
                 _ => $"{changed.Count} changes: {string.Join(", ", changed)}",
             };
@@ -269,6 +278,7 @@ public sealed class MatchRow : AnalysedRow
         OnPropertyChanged(nameof(GenrePlaceholder));
         OnPropertyChanged(nameof(ScoreText));
         OnPropertyChanged(nameof(HasChanges));
+        OnPropertyChanged(nameof(HasProposal));
         OnPropertyChanged(nameof(HasEdits));
         OnPropertyChanged(nameof(CanAccept));
         RaiseShownChanged();

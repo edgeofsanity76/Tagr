@@ -35,7 +35,12 @@ public static class MatchClassifier
         var plausible = scored.Where(c => c.Score >= PlausibleScore).ToList();
         var byArtist = string.IsNullOrWhiteSpace(query.Artist) ? plausible : plausible.Where(c => SameArtist(query.Artist, c.Tags.Artist)).ToList();
         var sameTitle = byArtist.Where(c => MatchScorer.Normalize(c.Tags.Title) == title).ToList();
-        var song = sameTitle.Count > 0 ? sameTitle : byArtist;
+        var song = sameTitle.Count > 0
+            ? sameTitle
+            : byArtist.Where(c => MatchScorer.Similarity(query.Title, c.Tags.Title) >= 0.85).ToList(); // never a different song
+
+        // Acoustic, live, remix, demo… versions are only taken when the file is one too.
+        if (!IsVariant(query.Title)) song = song.Where(c => !IsVariant(c.Tags.Title)).ToList();
 
         if (song.Count == 0)
             return new MatchResult(track, query, scored, MatchStatus.NoMatch, -1, "No changes");
@@ -69,4 +74,24 @@ public static class MatchClassifier
         static bool Contains(string x, string y) => $" {x} ".Contains($" {y} ", StringComparison.Ordinal);
         return Contains(a, b) || Contains(b, a);
     }
+
+    private static readonly string[] VariantWords =
+        ["acoustic", "live", "remix", "mix", "edit", "demo", "instrumental", "karaoke", "unplugged", "session", "rehearsal",
+         "a cappella", "acapella", "version", "re-recorded", "rerecorded", "cover", "tribute"];
+
+    /// <summary>
+    /// A version other than the original: "(2017 Acoustic)", "- Live at …", "[Remix]". Remasters count as the original.
+    /// </summary>
+    public static bool IsVariant(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return false;
+        var t = title.ToLowerInvariant();
+        var extra = string.Join(" ", System.Text.RegularExpressions.Regex.Matches(t, @"\([^)]*\)|\[[^\]]*\]|\s-\s.*$").Select(m => m.Value));
+        if (extra.Length == 0) return false;
+        if (extra.Contains("remaster", StringComparison.Ordinal) && !VariantWords.Where(w => w != "version").Any(w => Word(extra, w))) return false;
+        return VariantWords.Any(w => Word(extra, w));
+    }
+
+    private static bool Word(string text, string word) =>
+        System.Text.RegularExpressions.Regex.IsMatch(text, $@"(^|[^a-z]){System.Text.RegularExpressions.Regex.Escape(word)}([^a-z]|$)");
 }
