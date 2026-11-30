@@ -22,8 +22,8 @@ public static class AnlzWriter
             Section("PVBR", Be32(0), analysis.SeekIndex.SelectMany(Be32).ToArray()),
         };
         if (analysis.Tempo is { } tempo) sections.Add(BeatGrid(tempo, analysis.Duration.TotalSeconds));
-        sections.Add(Section("PWAV", [.. Be32((uint)analysis.Preview.Length), .. Be32(0x0001_0000)], analysis.Preview));
-        sections.Add(Section("PWV2", [.. Be32((uint)analysis.TinyPreview.Length), .. Be32(0x0001_0000)], analysis.TinyPreview));
+        sections.Add(Section("PWAV", [.. Be32((uint)analysis.Preview.Length), .. Be32(0x0001_0000)], Rescale(analysis.Preview, 31, 20, keepColour: true)));
+        sections.Add(Section("PWV2", [.. Be32((uint)analysis.TinyPreview.Length), .. Be32(0x0001_0000)], Rescale(analysis.TinyPreview, 15, 13, keepColour: false)));
         sections.Add(CueList(hotCues: true));
         sections.Add(CueList(hotCues: false));
         return File(sections);
@@ -41,7 +41,58 @@ public static class AnlzWriter
             ExtendedCueList(hotCues: true),
             ExtendedCueList(hotCues: false),
             Section("PWV5", [.. Be32(2), .. Be32((uint)analysis.ColorDetail.Length), .. Be32(0x0096_0305)], colour),
+            Section("PWV4", [.. Be32(6), .. Be32(ColourPreviewColumns), .. Be32(0)], ColourPreview(analysis.ColorDetail)),
         ]);
+    }
+
+    /// <summary>
+    /// Rekordbox's previews use less of the height range than Tagr's analysis (its overview peaks around 20 of 31),
+    /// and players draw the whole-track strip from them, so the heights are scaled to match. The top three bits of
+    /// PWAV (whiteness) are kept.
+    /// </summary>
+    private static byte[] Rescale(byte[] preview, int fromMax, int toMax, bool keepColour) =>
+        preview.Select(v =>
+        {
+            var height = (int)Math.Round((v & 31) * (double)toMax / fromMax);
+            return (byte)((keepColour ? v & 0xE0 : 0) | Math.Min(height, toMax));
+        }).ToArray();
+
+    public const int ColourPreviewColumns = 1200;
+
+    /// <summary>
+    /// The colour overview of the whole song (PWV4, in the .EXT file), which colour players draw in the strip below the
+    /// track info: 1,200 columns of six bytes. Bytes 3–5 are the red, green and blue levels (5 also the height of the
+    /// bright front layer); bytes 0–2 hold the overall level and brightness, in the ranges rekordbox uses.
+    /// </summary>
+    public static byte[] ColourPreview(ushort[] colorDetail)
+    {
+        var body = new byte[ColourPreviewColumns * 6];
+        if (colorDetail.Length == 0) return body;
+        for (var c = 0; c < ColourPreviewColumns; c++)
+        {
+            var from = c * colorDetail.Length / ColourPreviewColumns;
+            var to = Math.Max(from + 1, (c + 1) * colorDetail.Length / ColourPreviewColumns);
+            double h = 0, r = 0, g = 0, b = 0;
+            for (var i = from; i < to && i < colorDetail.Length; i++)
+            {
+                var v = colorDetail[i];
+                var height = (v >> 2) & 31;
+                h = Math.Max(h, height);
+                r += (v >> 13) & 7;
+                g += (v >> 10) & 7;
+                b += (v >> 7) & 7;
+            }
+            var n = Math.Max(1, to - from);
+            var level = h / 31.0; // 0–1
+            var o = c * 6;
+            body[o] = (byte)Math.Round(level * 84);                  // overall level (rekordbox: up to ~84)
+            body[o + 1] = (byte)Math.Round(255 - level * 80);        // brightness (rekordbox: ~175–255)
+            body[o + 2] = (byte)Math.Round(level * 71);
+            body[o + 3] = (byte)Math.Round(r / n / 7 * level * 58);  // red (lows)
+            body[o + 4] = (byte)Math.Round(g / n / 7 * level * 77);  // green (mids)
+            body[o + 5] = (byte)Math.Round(b / n / 7 * level * 45);  // blue (highs), front height
+        }
+        return body;
     }
 
     /// <summary>
