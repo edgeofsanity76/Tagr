@@ -172,7 +172,7 @@ public sealed class MatchRow : AnalysedRow
     {
         get
         {
-            if (Proposed is null) return IsLookedUp ? "Not found" : "";
+            if (Proposed is null) return IsLookedUp ? "No changes" : "";
             var changed = Changes().Select(c => c.Name).ToList();
             var text = changed.Count switch
             {
