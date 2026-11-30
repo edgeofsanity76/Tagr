@@ -89,8 +89,76 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         var existing = File.Exists(Path.Combine(drive, "PIONEER", "rekordbox", "export.pdb"));
         var text = $"{vm.Rows.Count:N0} songs, {Megabytes()} MB\n{drive}" +
                    (existing ? "\n\nThe Rekordbox library on this drive will be replaced." : "");
-        if (await ConfirmAsync("Export to Rekordbox USB", text, existing ? "Replace" : "Export"))
-            await vm.ExportToUsbAsync(drive);
+        if (!await ConfirmAsync("Export to Rekordbox USB", text, existing ? "Replace" : "Export")) return;
+
+        // Songs without a proper analysis get no waveform or a shaky beatgrid on the player: ask first.
+        var paths = vm.Rows.Select(r => r.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var check = await Task.Run(() => paths.Select(p => (Path: p, Analysis: App.Analysis.TryGet(p))).ToList());
+        var failed = paths.Where(p => App.AnalysisService.GetState(p).Phase == AnalysisPhase.Failed).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missing = check.Where(c => c.Analysis is null && !failed.Contains(c.Path)).Select(c => c.Path).ToList();
+        var estimated = check.Where(c => c.Analysis is { Tempo: null or { IsConfident: false } }).Select(c => c.Path).ToList();
+        var problems = missing.Concat(estimated).Concat(failed).ToList();
+        HashSet<string>? skip = null;
+        if (problems.Count > 0)
+        {
+            switch (await AskAboutAnalysisAsync(missing.Count, estimated.Count, failed.Count, problems))
+            {
+                case AnalysisChoice.Analyse:
+                    App.AnalysisService.AnalyseMissing(missing, estimated);
+                    while (App.AnalysisService.IsRunning) await Task.Delay(500);
+                    break;
+                case AnalysisChoice.Skip:
+                    skip = problems.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    break;
+                case AnalysisChoice.Cancel:
+                    return;
+            }
+        }
+        await vm.ExportToUsbAsync(drive, skip);
+    }
+
+    private enum AnalysisChoice { Analyse, Export, Skip, Cancel }
+
+    private async Task<AnalysisChoice> AskAboutAnalysisAsync(int missing, int estimated, int failed, IReadOnlyList<string> problems)
+    {
+        var parts = new List<string>();
+        if (missing > 0) parts.Add($"{missing:N0} not analysed");
+        if (estimated > 0) parts.Add($"{estimated:N0} estimated BPM");
+        if (failed > 0) parts.Add($"{failed:N0} failed");
+        var names = vm.Rows.Where(r => problems.Contains(r.Path, StringComparer.OrdinalIgnoreCase))
+            .Select(r => $"{r.Artist} – {r.Title}").Distinct().Take(300);
+
+        var choice = AnalysisChoice.Cancel;
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = string.Join(", ", parts), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new Expander
+        {
+            Header = "Songs",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = new ScrollViewer { MaxHeight = 220, Content = new TextBlock { Text = string.Join(Environment.NewLine, names), TextWrapping = TextWrapping.Wrap } },
+        });
+        var skipLink = new HyperlinkButton { Content = "Skip these songs" };
+        panel.Children.Add(skipLink);
+
+        var dialog = new ContentDialog
+        {
+            Title = $"{problems.Count:N0} songs aren't fully analysed",
+            Content = panel,
+            PrimaryButtonText = "Analyse now",
+            SecondaryButtonText = "Export anyway",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = root(),
+        };
+        skipLink.Click += (_, _) => { choice = AnalysisChoice.Skip; dialog.Hide(); };
+        var result = await dialog.ShowAsync();
+        return result switch
+        {
+            ContentDialogResult.Primary => AnalysisChoice.Analyse,
+            ContentDialogResult.Secondary => AnalysisChoice.Export,
+            _ => choice,
+        };
     }
 
     public async Task SaveM3uAsync()

@@ -81,6 +81,12 @@ public abstract class PlaylistEditorViewModel : ObservableObject
 
     public void Clear() => Rows.Clear();
 
+    public void ApplyStates(IReadOnlyDictionary<string, AnalysisState> states)
+    {
+        foreach (var row in Rows)
+            if (states.TryGetValue(row.Path, out var state)) row.State = state;
+    }
+
     public void ApplyAnalysis(IReadOnlyDictionary<string, AnalysisSummary> results)
     {
         foreach (var row in Rows)
@@ -216,14 +222,16 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     }
 
     /// <summary>Copies the songs to a drive and writes the Rekordbox database and analysis files.</summary>
-    public async Task ExportToUsbAsync(string driveRoot)
+    /// <param name="skip">Songs to leave out (ones the user chose to skip because they aren't analysed).</param>
+    public async Task ExportToUsbAsync(string driveRoot, IReadOnlySet<string>? skip = null)
     {
         if (Rows.Count == 0) return;
         Cts = new CancellationTokenSource();
         IsBusy = true;
         try
         {
-            var playlist = new Tagr.Core.Rekordbox.UsbPlaylist(SafeName, Rows.Select(r => r.Track.Track).ToList());
+            var playlist = new Tagr.Core.Rekordbox.UsbPlaylist(SafeName,
+                Rows.Select(r => r.Track.Track).Where(t => skip is null || !skip.Contains(t.Path)).ToList());
             var progress = new Progress<(int Done, int Total, string Step)>(p =>
                 StatusText = p.Done < p.Total ? $"{p.Step} {p.Done:N0} of {p.Total:N0}" : p.Step);
             var result = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExportAsync(

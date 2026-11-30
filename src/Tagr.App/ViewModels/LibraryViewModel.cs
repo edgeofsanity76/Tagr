@@ -232,12 +232,15 @@ public sealed class LibraryViewModel : ObservableObject
                 App.Playlists.ApplyAnalysis(results);
                 App.ManualPlaylists.ApplyAnalysis(results);
                 App.Review.ApplyAnalysis(results);
+                if (_estimatedOnly) ApplyFilter(); // a song may no longer be estimated
             };
             service.StatesChanged += (_, states) =>
             {
                 foreach (var (path, state) in states)
                     if (_byPath.TryGetValue(path, out var row)) row.State = state;
                 App.Review.ApplyStates(states);
+                App.Playlists.ApplyStates(states);
+                App.ManualPlaylists.ApplyStates(states);
             };
             _listening = true;
         }

@@ -31,7 +31,6 @@ public sealed class LibraryColumns : ObservableObject
         new("Folder", "Folder", false),
         new("Waveform", "Waveform", true),
         new("Added", "Added", false),
-        new("Status", "Status", true),
     ];
 
     // Declared after All: static fields initialise in order and the constructor reads All.
@@ -89,7 +88,7 @@ public sealed class LibraryColumns : ObservableObject
     public Visibility ComposerVisible => IsShown("Composer") ? Visibility.Visible : Visibility.Collapsed;
     public GridLength CommentWidth => IsShown("Comment") ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
     public Visibility CommentVisible => IsShown("Comment") ? Visibility.Visible : Visibility.Collapsed;
-    public GridLength BpmWidth => IsShown("Bpm") ? new GridLength(64) : new GridLength(0);
+    public GridLength BpmWidth => IsShown("Bpm") ? new GridLength(96) : new GridLength(0);
     public Visibility BpmVisible => IsShown("Bpm") ? Visibility.Visible : Visibility.Collapsed;
     public GridLength KeyWidth => IsShown("Key") ? new GridLength(84) : new GridLength(0);
     public Visibility KeyVisible => IsShown("Key") ? Visibility.Visible : Visibility.Collapsed;
@@ -105,6 +104,4 @@ public sealed class LibraryColumns : ObservableObject
     public Visibility WaveformVisible => IsShown("Waveform") ? Visibility.Visible : Visibility.Collapsed;
     public GridLength AddedWidth => IsShown("Added") ? new GridLength(92) : new GridLength(0);
     public Visibility AddedVisible => IsShown("Added") ? Visibility.Visible : Visibility.Collapsed;
-    public GridLength StatusWidth => IsShown("Status") ? new GridLength(120) : new GridLength(0);
-    public Visibility StatusVisible => IsShown("Status") ? Visibility.Visible : Visibility.Collapsed;
 }

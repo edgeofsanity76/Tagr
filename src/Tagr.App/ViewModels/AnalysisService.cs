@@ -184,6 +184,18 @@ public sealed class AnalysisService : ObservableObject
         Start(_requested.Concat(paths).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
     }
 
+    /// <summary>Analyses songs that haven't been, and gives songs with an estimated tempo a detailed analysis.</summary>
+    public void AnalyseMissing(IReadOnlyList<string> missing, IReadOnlyList<string> estimated)
+    {
+        foreach (var p in estimated)
+        {
+            _results.TryRemove(p, out _);
+            App.Analysis.Forget(p);
+            lock (_detailed) _detailed.Add(p);
+        }
+        Start(_requested.Concat(missing).Concat(estimated).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+    }
+
     public void Cancel()
     {
         foreach (var (path, state) in _states)

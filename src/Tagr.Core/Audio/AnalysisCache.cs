@@ -1,8 +1,9 @@
 namespace Tagr.Core.Audio;
 
 /// <summary>
-/// Keeps track analyses in %LocalAppData%\Tagr\analysis so a song is only analysed once. An entry is reused only while
-/// the file's size and modified time are unchanged.
+/// Keeps track analyses in %LocalAppData%\Tagr\analysis so a song is only analysed once. Entries are kept per file
+/// path, so writing tags (which changes the file's size and date but not its audio) keeps the analysis.
+/// Analyse again replaces an entry.
 /// </summary>
 public sealed class AnalysisCache(string? folder = null)
 {
@@ -14,9 +15,7 @@ public sealed class AnalysisCache(string? folder = null)
     /// <param name="detailed">Analyse again with the slower, more thorough tempo detection and replace the saved result.</param>
     public TrackAnalysis GetOrAnalyze(string audioPath, CancellationToken cancellationToken = default, Action<double>? progress = null, bool detailed = false)
     {
-        var info = new FileInfo(audioPath);
-        var key = Key(info);
-        var file = Path.Combine(Folder, key + ".bin");
+        var file = Resolve(audioPath);
         if (!detailed && TryRead(file) is { } cached) return cached;
 
         var analysis = TrackAnalyzer.Analyze(audioPath, cancellationToken, progress, detailed);
@@ -37,7 +36,7 @@ public sealed class AnalysisCache(string? folder = null)
     {
         try
         {
-            return TryRead(Path.Combine(Folder, Key(new FileInfo(audioPath)) + ".bin"));
+            return TryRead(Resolve(audioPath));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -50,11 +49,37 @@ public sealed class AnalysisCache(string? folder = null)
     {
         try
         {
-            File.Delete(Path.Combine(Folder, Key(new FileInfo(audioPath)) + ".bin"));
+            File.Delete(Resolve(audioPath));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
+    }
+
+    /// <summary>
+    /// The cache file for a song. Entries saved by earlier versions (keyed by path, size and date) are moved to the
+    /// path-only name the first time they are looked up.
+    /// </summary>
+    private string Resolve(string audioPath)
+    {
+        var file = Path.Combine(Folder, PathKey(audioPath) + ".bin");
+        if (File.Exists(file)) return file;
+        try
+        {
+            var old = Path.Combine(Folder, Key(new FileInfo(audioPath)) + ".bin");
+            if (File.Exists(old)) File.Move(old, file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+        }
+        return file;
+    }
+
+    private static string PathKey(string audioPath)
+    {
+        var text = $"{Path.GetFullPath(audioPath).ToLowerInvariant()}|v{Version}";
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text));
+        return Convert.ToHexString(hash, 0, 16);
     }
 
     private static string Key(FileInfo info)
