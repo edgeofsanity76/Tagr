@@ -15,7 +15,6 @@ public sealed class PlaylistRow : AnalysedRow
     }
 
     private int _number;
-    private string _startsAt = "";
 
     public RankedTrack Track { get; }
     public string Title => Track.Title;
@@ -26,9 +25,6 @@ public sealed class PlaylistRow : AnalysedRow
     public string Path => Track.Track.Path;
 
     public int Number { get => _number; set => SetProperty(ref _number, value); }
-
-    /// <summary>Start time within the playlist.</summary>
-    public string StartsAt { get => _startsAt; set => SetProperty(ref _startsAt, value); }
 }
 
 /// <summary>
@@ -264,14 +260,8 @@ public abstract class PlaylistEditorViewModel : ObservableObject
 
     private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        // Renumber and recount start times after every change, including drag-and-drop reordering.
-        var start = TimeSpan.Zero;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            Rows[i].Number = i + 1;
-            Rows[i].StartsAt = Format(start, seconds: true);
-            start += Rows[i].Track.Duration;
-        }
+        // Renumber after every change, including drag-and-drop reordering.
+        for (var i = 0; i < Rows.Count; i++) Rows[i].Number = i + 1;
         RefreshSummary();
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(HasPlaylist));

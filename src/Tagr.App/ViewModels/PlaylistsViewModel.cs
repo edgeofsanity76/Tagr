@@ -40,7 +40,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
             Genres = string.Join(", ", theme.Genres);
             FromYear = theme.FromYear ?? double.NaN;
             ToYear = theme.ToYear ?? double.NaN;
-            PlaylistName = $"{theme.Name} {DateTime.Now:yyyy-MM-dd}";
+            PlaylistName = UnusedName(theme.Name);
             Strictness = theme.DefaultStrictness * 100;
         }
     }
@@ -204,6 +204,14 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
             Cts = null;
             IsBusy = false;
         }
+    }
+
+    /// <summary>The name, or "name 2", "name 3"… if a saved playlist already has it.</summary>
+    private string UnusedName(string name)
+    {
+        var candidate = name;
+        for (var n = 2; Store.Exists(candidate); n++) candidate = $"{name} {n}";
+        return candidate;
     }
 
     private static IReadOnlyList<string> Split(string text) =>
