@@ -16,17 +16,21 @@ internal static class TrackMenu
 {
     /// <param name="track">Gets the song for a row.</param>
     /// <param name="remove">Removes rows from a playlist; null where that doesn't apply.</param>
-    public static void Attach(ListViewBase list, Func<object, TrackFile?> track, Action<IReadOnlyList<object>>? remove = null)
+    public static void Attach(ListViewBase list, Func<object, TrackFile?> track, Action<IReadOnlyList<object>>? remove = null) =>
+        Attach(list, r => track(r) is { } t ? [t] : [], remove);
+
+    /// <param name="tracks">Gets the songs for a row (an album tile has several).</param>
+    public static void Attach(ListViewBase list, Func<object, IEnumerable<TrackFile>> tracks, Action<IReadOnlyList<object>>? remove = null)
     {
         list.ContextRequested += (_, e) =>
         {
             var item = Row(e.OriginalSource as DependencyObject, list);
             if (item is null) return;
             var rows = Ordered(list, Selection(list, item));
-            var tracks = rows.Select(track).OfType<TrackFile>().ToList();
-            if (tracks.Count == 0) return;
+            var songs = rows.SelectMany(tracks).ToList();
+            if (songs.Count == 0) return;
 
-            var menu = Build(list.XamlRoot, tracks, remove is null ? null : () => remove(rows));
+            var menu = Build(list.XamlRoot, songs, remove is null ? null : () => remove(rows));
             var options = new FlyoutShowOptions();
             if (e.TryGetPosition(list, out var point)) options.Position = point;
             menu.ShowAt(list, options);

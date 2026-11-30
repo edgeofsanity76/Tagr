@@ -286,7 +286,7 @@
                                         <ProgressBar Value="{x:Bind StateProgress, Mode=OneWay}" Visibility="{x:Bind IsAnalysing, Mode=OneWay}" VerticalAlignment="Center" />
                                         <TextBlock Text="{x:Bind StateText, Mode=OneWay}" Visibility="{x:Bind ShowStateText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" VerticalAlignment="Center" />
                                     </Grid>
-                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" Text="{x:Bind BpmKeyText, Mode=OneWay}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" Text="{x:Bind BpmKeyText, Mode=OneWay}" /><FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind IsBpmEstimated, Mode=OneWay}" ToolTipService.ToolTip="Estimated" VerticalAlignment="Center" /></StackPanel>
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>

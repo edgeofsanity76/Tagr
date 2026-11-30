@@ -91,6 +91,21 @@
         <!-- Summary cards and filters -->
         <!-- Wraps onto a second line when the window is narrow -->
         <ctl:WrapPanel Grid.Row="2" HorizontalSpacing="12" VerticalSpacing="12">
+            <SelectorBar x:Name="ViewSwitch" SelectionChanged="ViewSwitch_SelectionChanged" VerticalAlignment="Center">
+                <SelectorBarItem Text="Tracks" IsSelected="True" />
+                <SelectorBarItem Text="Albums" />
+            </SelectorBar>
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="{x:Bind ViewModel.HasOpenAlbum, Mode=OneWay}">
+                <Button Click="BackToAlbums_Click" ToolTipService.ToolTip="Back to albums" AutomationProperties.Name="Back to albums">
+                    <FontIcon Glyph="&#xE72B;" FontSize="12" />
+                </Button>
+                <Button Click="ClearAlbum_Click" ToolTipService.ToolTip="Show all tracks">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{x:Bind ViewModel.OpenAlbumTitle, Mode=OneWay}" MaxWidth="320" TextTrimming="CharacterEllipsis" />
+                        <FontIcon Glyph="&#xE711;" FontSize="10" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="{x:Bind ViewModel.TotalText, Mode=OneWay}" FontWeight="SemiBold" /><TextBlock Text="tracks" /></StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="{x:Bind ViewModel.CompleteText, Mode=OneWay}" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorSuccessBrush}" /><TextBlock Text="complete" Foreground="{ThemeResource SystemFillColorSuccessBrush}" /></StackPanel>
@@ -104,8 +119,27 @@
             </StackPanel>
         </ctl:WrapPanel>
 
+        <!-- Albums -->
+        <GridView x:Name="AlbumGrid" Grid.Row="3" Visibility="{x:Bind ViewModel.ShowAlbums, Mode=OneWay}"
+                  ItemsSource="{x:Bind ViewModel.VisibleAlbums, Mode=OneWay}" SelectionMode="Extended"
+                  IsItemClickEnabled="True" ItemClick="Album_ItemClick">
+            <GridView.ItemTemplate>
+                <DataTemplate x:DataType="vm:AlbumItem">
+                    <StackPanel Width="168" Spacing="2" Margin="4,4,4,10">
+                        <Grid Width="160" Height="160" CornerRadius="6" Background="{ThemeResource LayerFillColorDefaultBrush}">
+                            <FontIcon Glyph="&#xE93C;" FontSize="48" Opacity="0.35" Visibility="{x:Bind HasNoCover, Mode=OneWay}" />
+                            <Image Source="{x:Bind Cover, Mode=OneWay}" Stretch="UniformToFill" />
+                        </Grid>
+                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" Margin="0,6,0,0" />
+                        <TextBlock Text="{x:Bind Artist}" TextTrimming="CharacterEllipsis" Opacity="0.8" />
+                        <TextBlock Text="{x:Bind Details}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" />
+                    </StackPanel>
+                </DataTemplate>
+            </GridView.ItemTemplate>
+        </GridView>
+
         <!-- Track list -->
-        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="0">
+        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="0" Visibility="{x:Bind ViewModel.ShowTracks, Mode=OneWay}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -207,7 +241,7 @@
                                 <TextBlock Grid.Column="7" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.DiscVisible, Mode=OneWay}" Text="{x:Bind Disc}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="8" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.ComposerVisible, Mode=OneWay}" Text="{x:Bind Composer}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="9" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.CommentVisible, Mode=OneWay}" Text="{x:Bind Comment}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="10" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.BpmVisible, Mode=OneWay}" Text="{x:Bind BpmText, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind BpmTooltip, Mode=OneWay}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="10" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.BpmVisible, Mode=OneWay}" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"><TextBlock Text="{x:Bind BpmText, Mode=OneWay}" VerticalAlignment="Center" /><FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind IsBpmEstimated, Mode=OneWay}" ToolTipService.ToolTip="Estimated" VerticalAlignment="Center" /></StackPanel>
                                 <TextBlock Grid.Column="11" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.KeyVisible, Mode=OneWay}" Text="{x:Bind KeyText, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind KeyTooltip, Mode=OneWay}" />
                                 <TextBlock Grid.Column="12" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.DurationVisible, Mode=OneWay}" Text="{x:Bind DurationText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="13" Margin="0,0,12,0" Visibility="{x:Bind vm:LibraryColumns.Current.BitrateVisible, Mode=OneWay}" Text="{x:Bind BitrateText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

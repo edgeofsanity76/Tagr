@@ -10,6 +10,7 @@ public sealed partial class LibraryPage : Page
     {
         InitializeComponent();
         TrackMenu.Attach(Tracks, r => (r as TrackRow)?.File);
+        TrackMenu.Attach(AlbumGrid, r => (r as AlbumItem)?.Files ?? []);
     }
 
     public LibraryViewModel ViewModel => App.Library;
@@ -83,6 +84,26 @@ public sealed partial class LibraryPage : Page
 
     private void IssuesOnly_Toggled(object sender, RoutedEventArgs e) =>
         ViewModel.SetIssuesOnly(((ToggleSwitch)sender).IsOn);
+
+    private void ViewSwitch_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) =>
+        ViewModel.ShowAlbums = sender.SelectedItem == sender.Items[1];
+
+    private void Album_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not AlbumItem album) return;
+        ViewModel.Open(album);
+        ViewSwitch.SelectedItem = ViewSwitch.Items[0];
+    }
+
+    // Back to the album tiles (they keep their scroll position).
+    private void BackToAlbums_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.OpenAlbum = null;
+        ViewSwitch.SelectedItem = ViewSwitch.Items[1];
+    }
+
+    // Remove the album filter and stay on the track list.
+    private void ClearAlbum_Click(object sender, RoutedEventArgs e) => ViewModel.OpenAlbum = null;
 
     private void EstimatedOnly_Toggled(object sender, RoutedEventArgs e) =>
         ViewModel.SetEstimatedOnly(((ToggleSwitch)sender).IsOn);

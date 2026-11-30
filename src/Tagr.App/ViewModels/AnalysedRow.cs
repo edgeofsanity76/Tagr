@@ -22,6 +22,7 @@ public abstract class AnalysedRow : ObservableObject
             OnPropertyChanged(nameof(BpmText));
             OnPropertyChanged(nameof(BpmKeyText));
             OnPropertyChanged(nameof(BpmTooltip));
+            OnPropertyChanged(nameof(IsBpmEstimated));
             OnPropertyChanged(nameof(KeyText));
             OnPropertyChanged(nameof(KeyTooltip));
             OnPropertyChanged(nameof(Waveform));
@@ -29,7 +30,7 @@ public abstract class AnalysedRow : ObservableObject
     }
 
     /// <summary>"128.00" (the best estimate when the beat isn't clear), or blank while not analysed yet.</summary>
-    public string BpmText => _analysis is null ? "" : _analysis.Bpm is not { } bpm ? "—" : _analysis.BpmApprox ? $"{bpm:0.00} !" : bpm.ToString("0.00");
+    public string BpmText => _analysis is null ? "" : _analysis.Bpm is { } bpm ? bpm.ToString("0.00") : "—";
 
     /// <summary>The beat wasn't clear, so the BPM is an estimate (right-click › Detailed analysis to try harder).</summary>
     public bool IsBpmEstimated => _analysis is { BpmApprox: true };

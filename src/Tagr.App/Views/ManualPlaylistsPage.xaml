@@ -173,7 +173,7 @@
                                     </StackPanel>
                                     <Image Grid.Column="2" Source="{x:Bind Waveform, Mode=OneWay}" Width="120" Height="24" Stretch="Fill"
                                            HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
-                                    <TextBlock Grid.Column="3" Text="{x:Bind BpmText, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind BpmTooltip, Mode=OneWay}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"><TextBlock Text="{x:Bind BpmText, Mode=OneWay}" VerticalAlignment="Center" /><FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind IsBpmEstimated, Mode=OneWay}" ToolTipService.ToolTip="Estimated" VerticalAlignment="Center" /></StackPanel>
                                     <TextBlock Grid.Column="4" Text="{x:Bind KeyText, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="5" Text="{x:Bind Year}" VerticalAlignment="Center" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
                                     <TextBlock Grid.Column="6" Text="{x:Bind Genre}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />

@@ -31,6 +31,53 @@ public sealed class LibraryViewModel : ObservableObject
 
     public IReadOnlyList<TrackRow> VisibleTracks { get => _visibleTracks; private set => SetProperty(ref _visibleTracks, value); }
 
+    private List<AlbumItem> _albums = [];
+    private IReadOnlyList<AlbumItem> _visibleAlbums = [];
+    private AlbumItem? _openAlbum;
+    private bool _showAlbums;
+
+    /// <summary>Albums that match the filter, for the Albums view.</summary>
+    public IReadOnlyList<AlbumItem> VisibleAlbums { get => _visibleAlbums; private set => SetProperty(ref _visibleAlbums, value); }
+
+    /// <summary>Albums view (tiles) instead of the track list.</summary>
+    public bool ShowAlbums
+    {
+        get => _showAlbums;
+        set
+        {
+            if (!SetProperty(ref _showAlbums, value)) return;
+            OnPropertyChanged(nameof(ShowTracks));
+            if (value) OpenAlbum = null;
+        }
+    }
+
+    public bool ShowTracks => !_showAlbums;
+
+    /// <summary>The album whose songs the track list is showing (after clicking a tile), or null for all songs.</summary>
+    public AlbumItem? OpenAlbum
+    {
+        get => _openAlbum;
+        set
+        {
+            if (!SetProperty(ref _openAlbum, value)) return;
+            OnPropertyChanged(nameof(HasOpenAlbum));
+            OnPropertyChanged(nameof(OpenAlbumTitle));
+            ApplyFilter();
+        }
+    }
+
+    public bool HasOpenAlbum => _openAlbum is not null;
+    public string OpenAlbumTitle => _openAlbum is { } a ? $"Album: {a.Title}" : "";
+
+    /// <summary>Opens an album: switches to the track list showing just its songs.</summary>
+    public void Open(AlbumItem album)
+    {
+        _showAlbums = false;
+        OnPropertyChanged(nameof(ShowAlbums));
+        OnPropertyChanged(nameof(ShowTracks));
+        OpenAlbum = album;
+    }
+
     public bool IsScanning
     {
         get => _isScanning;
@@ -211,6 +258,12 @@ public sealed class LibraryViewModel : ObservableObject
             }
         }
         IssueCount = _all.Count(r => r.HasIssues);
+        _albums = _all.Where(r => !string.IsNullOrWhiteSpace(r.File.Current.Album))
+            .GroupBy(r => $"{r.File.Current.Album!.Trim()}|{r.Folder}", StringComparer.OrdinalIgnoreCase)
+            .Select(g => new AlbumItem(g.Key, g.OrderBy(r => r.File.Current.TrackNumber ?? 999).ThenBy(r => r.FileName).ToList()))
+            .OrderBy(a => a.Artist, StringComparer.CurrentCultureIgnoreCase).ThenBy(a => a.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        if (_openAlbum is { } open) _openAlbum = _albums.FirstOrDefault(a => a.Key == open.Key);
         OnPropertyChanged(nameof(TotalText));
         OnPropertyChanged(nameof(CompleteText));
         OnPropertyChanged(nameof(ShowEmptyState));
@@ -247,7 +300,9 @@ public sealed class LibraryViewModel : ObservableObject
 
     private void ApplyFilter()
     {
-        var rows = _all.Where(r => (!_issuesOnly || r.HasIssues) && (!_estimatedOnly || r.IsBpmEstimated) && r.Matches(_filter));
+        VisibleAlbums = _albums.Where(a => a.Matches(_filter)).ToList();
+        var album = _openAlbum?.Tracks.ToHashSet();
+        var rows = _all.Where(r => (album is null || album.Contains(r)) && (!_issuesOnly || r.HasIssues) && (!_estimatedOnly || r.IsBpmEstimated) && r.Matches(_filter));
         if (_sortKey is { } key)
         {
             var comparer = Comparer<IComparable>.Create((a, b) =>
