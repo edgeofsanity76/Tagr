@@ -26,6 +26,9 @@ public sealed class AppSettings
     /// <summary>Sort options the player offers, in order (empty = rekordbox's defaults).</summary>
     public List<string> PlayerSorts { get; set; } = [];
 
+    /// <summary>The library's last filters.</summary>
+    public Dictionary<string, string> LibraryFilter { get; set; } = [];
+
     /// <summary>How many files are read or matched at the same time.</summary>
     public int MaxParallelism { get; set; } = Math.Clamp(Environment.ProcessorCount, 2, 16);
 

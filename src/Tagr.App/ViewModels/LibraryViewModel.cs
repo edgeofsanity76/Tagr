@@ -10,7 +10,6 @@ public sealed class LibraryViewModel : ObservableObject
     private List<TrackRow> _all = [];
     private CancellationTokenSource? _cts;
     private string _filter = "";
-    private bool _issuesOnly;
 
     private IReadOnlyList<TrackRow> _visibleTracks = [];
     private bool _isScanning;
@@ -19,8 +18,39 @@ public sealed class LibraryViewModel : ObservableObject
     private string _statusText = "Add a folder to start";
     private int _issueCount;
 
+    /// <summary>Advanced filters (the Filters panel).</summary>
+    public LibraryFilter Filter { get; } = new();
+
+    /// <summary>Raised to ask the page to select and show these songs (Show in library).</summary>
+    public event EventHandler<IReadOnlyList<TrackRow>>? RevealRequested;
+
+    /// <summary>Shows these songs in the track list: clears filters that would hide them, then selects them.</summary>
+    public void Reveal(IEnumerable<string> paths)
+    {
+        var rows = paths.Select(p => _byPath.GetValueOrDefault(p)).OfType<TrackRow>().ToList();
+        if (rows.Count == 0) return;
+        if (rows.Any(r => !VisibleTracks.Contains(r)))
+        {
+            Filter.Clear();
+            _filter = "";
+            _openAlbum = null;
+            OnPropertyChanged(nameof(OpenAlbum));
+            OnPropertyChanged(nameof(HasOpenAlbum));
+            ApplyFilter();
+        }
+        ShowAlbums = false;
+        RevealRequested?.Invoke(this, rows);
+    }
+
     public LibraryViewModel()
     {
+        Filter.Load(App.Settings.LibraryFilter);
+        Filter.Changed += (_, _) =>
+        {
+            App.Settings.LibraryFilter = Filter.Save();
+            App.SaveSettings();
+            ApplyFilter();
+        };
         Folders = new ObservableCollection<string>(App.Settings.LibraryFolders);
     }
 
@@ -202,20 +232,6 @@ public sealed class LibraryViewModel : ObservableObject
         ApplyFilter();
     }
 
-    private bool _estimatedOnly;
-
-    /// <summary>Only songs whose BPM is an estimate (to select them all and analyse them again).</summary>
-    public void SetEstimatedOnly(bool estimatedOnly)
-    {
-        _estimatedOnly = estimatedOnly;
-        ApplyFilter();
-    }
-
-    public void SetIssuesOnly(bool issuesOnly)
-    {
-        _issuesOnly = issuesOnly;
-        ApplyFilter();
-    }
 
     private readonly Dictionary<string, TrackRow> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private bool _listening;
@@ -232,7 +248,7 @@ public sealed class LibraryViewModel : ObservableObject
                 App.Playlists.ApplyAnalysis(results);
                 App.ManualPlaylists.ApplyAnalysis(results);
                 App.Review.ApplyAnalysis(results);
-                if (_estimatedOnly) ApplyFilter(); // a song may no longer be estimated
+                if (Filter.Estimated || Filter.NotAnalysed || !double.IsNaN(Filter.MinBpm) || !double.IsNaN(Filter.MaxBpm)) ApplyFilter(); // results may change what matches
             };
             service.StatesChanged += (_, states) =>
             {
@@ -305,7 +321,7 @@ public sealed class LibraryViewModel : ObservableObject
     {
         VisibleAlbums = _albums.Where(a => a.Matches(_filter)).ToList();
         var album = _openAlbum?.Tracks.ToHashSet();
-        var rows = _all.Where(r => (album is null || album.Contains(r)) && (!_issuesOnly || r.HasIssues) && (!_estimatedOnly || r.IsBpmEstimated) && r.Matches(_filter));
+        var rows = _all.Where(r => (album is null || album.Contains(r)) && Filter.Matches(r) && r.Matches(_filter));
         if (_sortKey is { } key)
         {
             var comparer = Comparer<IComparable>.Create((a, b) =>

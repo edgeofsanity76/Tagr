@@ -16,11 +16,11 @@ internal static class TrackMenu
 {
     /// <param name="track">Gets the song for a row.</param>
     /// <param name="remove">Removes rows from a playlist; null where that doesn't apply.</param>
-    public static void Attach(ListViewBase list, Func<object, TrackFile?> track, Action<IReadOnlyList<object>>? remove = null) =>
-        Attach(list, r => track(r) is { } t ? [t] : [], remove);
+    public static void Attach(ListViewBase list, Func<object, TrackFile?> track, Action<IReadOnlyList<object>>? remove = null, bool showInLibrary = true) =>
+        Attach(list, r => track(r) is { } t ? [t] : [], remove, showInLibrary);
 
     /// <param name="tracks">Gets the songs for a row (an album tile has several).</param>
-    public static void Attach(ListViewBase list, Func<object, IEnumerable<TrackFile>> tracks, Action<IReadOnlyList<object>>? remove = null)
+    public static void Attach(ListViewBase list, Func<object, IEnumerable<TrackFile>> tracks, Action<IReadOnlyList<object>>? remove = null, bool showInLibrary = true)
     {
         list.ContextRequested += (_, e) =>
         {
@@ -30,7 +30,7 @@ internal static class TrackMenu
             var songs = rows.SelectMany(tracks).ToList();
             if (songs.Count == 0) return;
 
-            var menu = Build(list.XamlRoot, songs, remove is null ? null : () => remove(rows));
+            var menu = Build(list.XamlRoot, songs, remove is null ? null : () => remove(rows), showInLibrary);
             var options = new FlyoutShowOptions();
             if (e.TryGetPosition(list, out var point)) options.Position = point;
             menu.ShowAt(list, options);
@@ -57,18 +57,31 @@ internal static class TrackMenu
         return new[] { clicked };
     }
 
-    private static MenuFlyout Build(XamlRoot root, List<TrackFile> tracks, Action? remove)
+    /// <summary>"Create playlist…" then each saved playlist, for the right-click menu and the toolbar.</summary>
+    public static void FillAddToPlaylist(IList<MenuFlyoutItemBase> items, XamlRoot root, IReadOnlyList<TrackFile> tracks)
+    {
+        items.Clear();
+        items.Add(Item("Create playlist…", "", async () => await NewPlaylistAsync(root, tracks.ToList()), tracks.Count > 0));
+        var saved = App.ManualPlaylists.SavedPlaylists;
+        if (saved.Count > 0) items.Add(new MenuFlyoutSeparator());
+        foreach (var p in saved)
+            items.Add(Item(p.Name, "", async () => await App.ManualPlaylists.AddToSavedAsync(p, tracks), tracks.Count > 0));
+    }
+
+    private static MenuFlyout Build(XamlRoot root, List<TrackFile> tracks, Action? remove, bool showInLibrary)
     {
         var menu = new MenuFlyout();
         menu.Items.Add(Item("Play", "", () => App.Player.Play(tracks.Select(PlayerItem.From).ToList())));
 
         var add = new MenuFlyoutSubItem { Text = "Add to playlist", Icon = new FontIcon { Glyph = "" } };
-        add.Items.Add(Item("New playlist…", "", async () => await NewPlaylistAsync(root, tracks)));
-        var saved = App.ManualPlaylists.SavedPlaylists;
-        if (saved.Count > 0) add.Items.Add(new MenuFlyoutSeparator());
-        foreach (var p in saved)
-            add.Items.Add(Item(p.Name, "", async () => await App.ManualPlaylists.AddToSavedAsync(p, tracks)));
+        FillAddToPlaylist(add.Items, root, tracks);
         menu.Items.Add(add);
+        if (showInLibrary)
+            menu.Items.Add(Item("Show in library", "", () =>
+            {
+                App.MainWindow?.ShowPage("library");
+                App.Library.Reveal(tracks.Select(t => t.Path));
+            }));
 
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Item("Look up tags", "", async () =>
@@ -92,10 +105,10 @@ internal static class TrackMenu
 
     private static async Task NewPlaylistAsync(XamlRoot root, List<TrackFile> tracks)
     {
-        var box = new TextBox { PlaceholderText = "Name" };
+        var box = new TextBox { PlaceholderText = "Name", Text = "New playlist", SelectionStart = 0, SelectionLength = 12 };
         var dialog = new ContentDialog
         {
-            Title = "New playlist",
+            Title = "Create playlist",
             Content = box,
             PrimaryButtonText = "Create",
             CloseButtonText = "Cancel",
@@ -194,13 +207,13 @@ internal static class TrackMenu
         await App.Review.WriteAsync(updates);
     }
 
-    private static MenuFlyoutItem Item(string text, string glyph, Action click)
+    private static MenuFlyoutItem Item(string text, string glyph, Action click, bool enabled = true)
     {
-        var item = new MenuFlyoutItem { Text = text };
+        var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
         if (glyph.Length > 0) item.Icon = new FontIcon { Glyph = glyph };
         item.Click += (_, _) => click();
         return item;
     }
 
-    private static MenuFlyoutItem Item(string text, string glyph, Func<Task> click) => Item(text, glyph, () => { _ = click(); });
+    private static MenuFlyoutItem Item(string text, string glyph, Func<Task> click, bool enabled = true) => Item(text, glyph, () => { _ = click(); }, enabled);
 }
