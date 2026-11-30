@@ -102,7 +102,8 @@ public sealed class PdbWriter
             {
                 emptyCandidate = firstData;
                 WriteDataPage(pages[(int)firstData], firstData, type, ChainEnd, []);
-                WriteIndexPage(pages[(int)indexPage], indexPage, type, ChainEnd);
+                // As rekordbox does: the index page of an empty table points at its spare page.
+                WriteIndexPage(pages[(int)indexPage], indexPage, type, firstData, indexNext: ChainEnd);
                 entries.Add((type, emptyCandidate, indexPage, indexPage));
                 continue;
             }
@@ -112,10 +113,10 @@ public sealed class PdbWriter
             pages.Add(new byte[PageSize]);
             WriteDataPage(pages[(int)emptyCandidate], emptyCandidate, type, ChainEnd, []);
 
-            WriteIndexPage(pages[(int)indexPage], indexPage, type, dataPages[0].Index);
+            WriteIndexPage(pages[(int)indexPage], indexPage, type, dataPages[0].Index, indexNext: dataPages[0].Index);
             for (var p = 0; p < dataPages.Count; p++)
             {
-                var next = p + 1 < dataPages.Count ? dataPages[p + 1].Index : ChainEnd;
+                var next = p + 1 < dataPages.Count ? dataPages[p + 1].Index : emptyCandidate; // the last page points at the spare page, as rekordbox does
                 WriteDataPage(pages[(int)dataPages[p].Index], dataPages[p].Index, type, next, dataPages[p].Rows);
             }
             entries.Add((type, emptyCandidate, indexPage, dataPages[^1].Index));
@@ -134,7 +135,7 @@ public sealed class PdbWriter
         U32(s, 4, PageSize);
         U32(s, 8, (uint)tables.Count);
         U32(s, 12, nextUnused);
-        U32(s, 16, 1);   // unknown; Pioneer players set this to 1 when they update the file
+        U32(s, 16, 5);   // unknown; rekordbox writes 5 (players change it to 1 when they update the file)
         U32(s, 20, 2);   // sequence: the next transaction number (pages carry 1)
         U32(s, 24, 0);
         for (var i = 0; i < tables.Count; i++)
@@ -148,7 +149,7 @@ public sealed class PdbWriter
     }
 
     /// <summary>The first page of each table: no rows, an index header and empty index entries.</summary>
-    private static void WriteIndexPage(byte[] page, uint index, PdbTable type, uint next)
+    private static void WriteIndexPage(byte[] page, uint index, PdbTable type, uint next, uint indexNext)
     {
         var s = page.AsSpan();
         U32(s, 0, 0);
@@ -166,7 +167,7 @@ public sealed class PdbWriter
         U16(s, 36, 0x03EC);
         U16(s, 38, 0);
         U32(s, 40, index);
-        U32(s, 44, next);
+        U32(s, 44, indexNext);
         BinaryPrimitives.WriteUInt64LittleEndian(s[48..], 0x0000_0000_03FF_FFFF);
         U16(s, 56, 0);       // num_entries
         U16(s, 58, 0x1FFF);  // first_empty

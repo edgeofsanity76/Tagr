@@ -46,12 +46,12 @@ public static class PdbRows
         [
             "",            // 0 isrc
             "",            // 1 texter / lyricist
-            "",            // 2 unknown_string_2
-            "",            // 3 unknown_string_3
+            "2",           // 2 unknown_string_2 (rekordbox writes "2")
+            "1",           // 3 unknown_string_3 (rekordbox writes "1")
             "",            // 4 unknown_string_4
             "",            // 5 message
-            "",            // 6 kuvo_public
-            "",            // 7 autoload_hot_cues
+            "ON",          // 6 publish track information (rekordbox writes "ON")
+            "ON",          // 7 autoload_hot_cues (rekordbox writes "ON")
             "",            // 8 unknown_string_5
             "",            // 9 unknown_string_6
             t.DateAdded,   // 10 date_added
@@ -194,6 +194,43 @@ public static class PdbRows
         (10, 11, 99, 1, 0), (13, 15, 99, 1, 0), (14, 19, 4, 1, 0), (15, 20, 6, 1, 0), (16, 21, 99, 1, 0), (18, 23, 99, 1, 0),
         (2, 2, 2, 0, 1), (3, 3, 3, 0, 2), (4, 4, 1, 0, 3), (11, 12, 99, 0, 4), (17, 5, 99, 0, 5), (19, 22, 99, 0, 6),
         (20, 18, 99, 0, 7), (27, 26, 99, 2, 8), (24, 17, 99, 0, 9), (22, 27, 99, 0, 10),
+    ];
+
+    /// <summary>
+    /// The browse menu exactly as rekordbox wrote it in a real export (category, content, kind, visibility, sort):
+    /// visible ARTIST, YEAR, TRACK, PLAYLIST, HISTORY, SEARCH, FOLDER; the rest hidden.
+    /// </summary>
+    public static readonly (ushort Category, ushort Content, byte Kind, byte Visibility, ushort Sort)[] RekordboxMenu =
+    [
+        (1, 1, 99, 1, 0), (3, 3, 3, 1, 0), (5, 6, 5, 1, 0), (6, 7, 99, 1, 0), (8, 9, 99, 1, 0), (9, 10, 99, 1, 0),
+        (10, 11, 99, 1, 0), (11, 12, 99, 1, 0), (13, 15, 99, 1, 0), (14, 19, 4, 1, 0), (15, 20, 6, 1, 0), (16, 21, 99, 1, 0),
+        (18, 23, 99, 1, 0), (27, 26, 99, 3, 0), (22, 27, 99, 1, 0),
+        (2, 2, 2, 0, 1), (7, 8, 99, 0, 2), (4, 4, 1, 0, 3), (17, 5, 99, 0, 4), (19, 22, 99, 0, 5), (20, 18, 99, 0, 6), (24, 17, 99, 0, 7),
+    ];
+
+    /// <summary>
+    /// Table 18 exactly as rekordbox wrote it in a real export: 17 eight-byte rows (u16, u16, u8, u8, u16) that appear to
+    /// set up the players' sort options. Undocumented; written as-is because players expect it.
+    /// </summary>
+    public static readonly byte[][] RekordboxTable18 =
+    [
+        .. new[]
+        {
+            "0300030001000000", "0600050001000000", "1500070001000000", "0E00080001000000", "0800090001000000",
+            "09000A0001000000", "0A000B0001000000", "0B000C0001000000", "0F000D0001000000", "0D000F0001000000",
+            "1700100001000000", "1600110001000000", "1900000000010000", "1A00010000020000", "0200020002030000",
+            "0500040000040000", "0100060000050000",
+        }.Select(Convert.FromHexString),
+    ];
+
+    /// <summary>
+    /// History row (table 19), which rekordbox writes on every export: subtype 0x0280, index_shift, u4 number of tracks,
+    /// u4 0, the date, u2 0x1E19, the version "1000", and an empty label.
+    /// </summary>
+    public static byte[] History(uint tracks, string date, int indexInPage) =>
+    [
+        .. U16Bytes(0x0280), .. U16Bytes((ushort)(0x20 * indexInPage)), .. U32Bytes(tracks), .. U32Bytes(0),
+        .. DeviceSqlString.Encode(date), .. U16Bytes(0x1E19), .. DeviceSqlString.Encode("1000"), .. DeviceSqlString.Encode(""),
     ];
 
     /// <summary>The eight track colours rekordbox puts in every export.</summary>

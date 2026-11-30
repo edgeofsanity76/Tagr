@@ -97,8 +97,19 @@ public class RekordboxPdbTests
         Assert.Equal(0x90, r.Data[r.Rows(16).First() + 4]); // stored as UTF-16 because of the U+FFFA/U+FFFB markers
         var menu = r.Rows(17).Select(row => (Category: r.U16(row, 0), Visible: r.Data[row + 5] == 0, Sort: r.U16(row, 6))).ToList();
         Assert.Equal(22, menu.Count);
-        Assert.Contains((17, true, 5), menu.Select(m => ((int)m.Category, m.Visible, (int)m.Sort)));   // PLAYLIST visible
+        Assert.Contains((17, true, 4), menu.Select(m => ((int)m.Category, m.Visible, (int)m.Sort)));   // PLAYLIST visible, as rekordbox writes it
         Assert.All(menu, m => Assert.Contains(columns, c => c.Id == m.Category));                         // every menu item has a column
+
+        // Table 18 (sort options) and the history row, as in a real rekordbox export.
+        Assert.Equal(17, r.Rows(18).Count());
+        var history = Assert.Single(r.Rows(19));
+        Assert.Equal(0x0280, r.U16(history, 0));
+        Assert.Equal(4u, r.U32(history, 4));
+        Assert.Equal("2026-11-29", DeviceSqlString.Decode(r.Data, (int)history + 12));
+
+        // Track strings rekordbox always fills in.
+        var first = r.Rows(0).First();
+        Assert.Equal(["2", "1", "ON", "ON"], new[] { 2, 3, 6, 7 }.Select(i => r.TrackString(first, i)));
 
         var playlists = r.Rows(7).Select(row => (Id: r.U32(row, 12), Name: DeviceSqlString.Decode(r.Data, (int)row + 20))).ToList();
         Assert.Equal(["Party", "Chill"], playlists.Select(p => p.Name));

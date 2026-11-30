@@ -206,7 +206,7 @@ public static class RekordboxUsbExport
                 ArtistId = Artist(tags.Artist ?? p.Track.ParsedName.Artist),
                 AlbumId = Album(tags.Album, tags.AlbumArtist),
                 GenreId = Genre(tags.Genre),
-                TrackNumber = tags.TrackNumber ?? 0,
+                TrackNumber = tags.TrackNumber ?? p.Track.ParsedName.TrackNumber ?? 0, // from the file name ("01. ...") when the tag has none
                 Year = (ushort)Math.Min(tags.Year ?? 0, 9999),
                 DurationSeconds = (ushort)Math.Min(ushort.MaxValue, Math.Round(p.Track.Duration?.TotalSeconds ?? 0)),
                 SampleRate = p.SampleRate,
@@ -230,8 +230,14 @@ public static class RekordboxUsbExport
         // The player's browser is built from these two tables; without them it shows an empty list.
         foreach (var (id, unknown, name) in PdbRows.DefaultColumns)
             db.Add(PdbTable.Columns, PdbRows.Column(id, unknown, name));
-        foreach (var (category, content, kind, visibility, sort) in PdbRows.DefaultMenu)
+        foreach (var (category, content, kind, visibility, sort) in PdbRows.RekordboxMenu)
             db.Add(PdbTable.Menu, PdbRows.Menu(category, content, kind, visibility, sort));
+
+        // Table 18 (sort options) and a history row, exactly as rekordbox writes them.
+        foreach (var row in PdbRows.RekordboxTable18)
+            db.Add(PdbTable.Unknown18, row);
+        var trackCount = (uint)trackIds.Count;
+        db.Add(PdbTable.History, i => PdbRows.History(trackCount, date, i));
 
         for (var p = 0; p < playlists.Count; p++)
         {
