@@ -15,7 +15,7 @@ public sealed record UsbExportResult(int Tracks, int Copied, int Playlists, stri
 }
 
 /// <summary>What the database needs from a track's analysis.</summary>
-public sealed record UsbTrackAnalysis(string AnalyzePath, double? Bpm);
+public sealed record UsbTrackAnalysis(string AnalyzePath, double? Bpm, string? Key = null);
 
 /// <summary>
 /// Writes a rekordbox-style USB export that Pioneer players read: the songs under /Contents/Artist/Album/, and the
@@ -80,7 +80,7 @@ public static class RekordboxUsbExport
                 await File.WriteAllBytesAsync(Path.Combine(target, "ANLZ0000.EXT"), AnlzWriter.Ext(p.DrivePath, result), ct).ConfigureAwait(false);
 
                 var bpm = result.Tempo is { IsConfident: true } t ? t.Bpm : (double?)null;
-                lock (analysis) analysis[p.Track.Path] = new UsbTrackAnalysis(folder + "/ANLZ0000.DAT", bpm);
+                lock (analysis) analysis[p.Track.Path] = new UsbTrackAnalysis(folder + "/ANLZ0000.DAT", bpm, result.Key?.Name);
                 Interlocked.Increment(ref analysed);
                 if (bpm is not null) Interlocked.Increment(ref withGrid);
                 progress?.Report((Interlocked.Increment(ref done), plan.Count, "Analysing beats and waveforms"));
@@ -146,6 +146,17 @@ public static class RekordboxUsbExport
         var artists = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
         var albums = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
         var genres = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+        var keys = new Dictionary<string, uint>(StringComparer.Ordinal);
+        
+        uint Key(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return 0;
+            if (keys.TryGetValue(name, out var id)) return id;
+            id = (uint)keys.Count + 1;
+            keys[name] = id;
+            db.Add(PdbTable.Keys, PdbRows.Key(id, name));
+            return id;
+        }
 
         uint Artist(string? name)
         {
@@ -207,6 +218,7 @@ public static class RekordboxUsbExport
                 AnalyzePath = analysis?.GetValueOrDefault(p.Track.Path)?.AnalyzePath ?? "",
                 AnalyzeDate = analysis?.ContainsKey(p.Track.Path) == true ? date : "",
                 Tempo = analysis?.GetValueOrDefault(p.Track.Path)?.Bpm is { } bpm ? (uint)Math.Round(bpm * 100) : 0,
+                KeyId = Key(analysis?.GetValueOrDefault(p.Track.Path)?.Key),
             };
             trackIds[p.Track.Path] = row.Id;
             db.Add(PdbTable.Tracks, i => PdbRows.Track(row, i));

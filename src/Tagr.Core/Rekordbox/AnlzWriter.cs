@@ -10,7 +10,7 @@ namespace Tagr.Core.Rekordbox;
 /// total length, then the section's own fields and data.
 /// .DAT: PPTH (song path), PVBR (seek index), PQTZ (beatgrid, only when the tempo is confident), PWAV and PWV2
 /// (preview waveforms), PCOB x2 (empty hot cue and memory cue lists).
-/// .EXT: PPTH, PWV3 (detail waveform), PCOB x2, PWV5 (colour detail waveform).
+/// .EXT: PPTH, PWV3 (detail waveform), PCOB x2, PCO2 x2 (empty extended cue lists), PWV5 (colour detail waveform).
 /// </summary>
 public static class AnlzWriter
 {
@@ -38,6 +38,8 @@ public static class AnlzWriter
             Section("PWV3", [.. Be32(1), .. Be32((uint)analysis.Detail.Length), .. Be32(0x0096_0000)], analysis.Detail),
             CueList(hotCues: true),
             CueList(hotCues: false),
+            ExtendedCueList(hotCues: true),
+            ExtendedCueList(hotCues: false),
             Section("PWV5", [.. Be32(2), .. Be32((uint)analysis.ColorDetail.Length), .. Be32(0x0096_0305)], colour),
         ]);
     }
@@ -67,9 +69,12 @@ public static class AnlzWriter
         return Section("PPTH", Be32((uint)body.Length), body);
     }
 
-    /// <summary>An empty cue list: u4 type (1 hot cues, 0 memory cues), u2 unknown, u2 count 0, u4 memory count.</summary>
+    /// <summary>An empty cue list: u4 type (1 hot cues, 0 memory cues), u2 unknown, u2 count 0, u4 FFFFFFFF (as rekordbox writes it).</summary>
     private static byte[] CueList(bool hotCues) =>
-        Section("PCOB", [.. Be32(hotCues ? 1u : 0u), 0, 0, 0, 0, .. Be32(0)], []);
+        Section("PCOB", [.. Be32(hotCues ? 1u : 0u), 0, 0, 0, 0, .. Be32(0xFFFF_FFFF)], []);
+
+    /// <summary>An empty extended cue list (PCO2), which rekordbox also writes in .EXT: u4 type, u2 count 0, u2 unknown.</summary>
+    private static byte[] ExtendedCueList(bool hotCues) => Section("PCO2", [.. Be32(hotCues ? 1u : 0u), 0, 0, 0, 0], []);
 
     private static byte[] Section(string fourcc, byte[] fields, byte[] body)
     {

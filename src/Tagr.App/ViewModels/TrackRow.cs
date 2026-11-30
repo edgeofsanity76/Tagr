@@ -5,7 +5,7 @@ using Tagr.Core.Models;
 namespace Tagr.App.ViewModels;
 
 /// <summary>One row in the library list.</summary>
-public sealed class TrackRow
+public sealed class TrackRow : AnalysedRow
 {
     private const string Dash = "—";
 

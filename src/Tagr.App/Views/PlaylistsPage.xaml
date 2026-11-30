@@ -110,12 +110,20 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <ctl:WrapPanel>
-                <StackPanel Spacing="2" VerticalAlignment="Center">
-                    <TextBox PlaceholderText="Playlist name" MaxWidth="360" HorizontalAlignment="Left" MinWidth="240"
+            <!-- Name and summary on their own line, then all the actions on a toolbar line, so they line up at any width -->
+            <StackPanel Spacing="10">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MaxWidth="420" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox PlaceholderText="Playlist name" VerticalAlignment="Center"
                              Text="{x:Bind ViewModel.PlaylistName, Mode=TwoWay}" />
-                    <TextBlock Text="{x:Bind ViewModel.SummaryText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.SummaryText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                               Opacity="0.8" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                </Grid>
+            <ctl:WrapPanel>
                 <Button Grid.Column="1" VerticalAlignment="Center" Click="PlayAll_Click" Style="{StaticResource AccentButtonStyle}"
                         IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Play the playlist from the start">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -171,9 +179,13 @@
                 </DropDownButton>
                 <Button Grid.Column="5" VerticalAlignment="Center" Click="Clear_Click"
                         IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Clear the playlist">
-                    <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                        <TextBlock Text="Clear" />
+                    </StackPanel>
                 </Button>
             </ctl:WrapPanel>
+            </StackPanel>
 
             <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="0">
                 <Grid>
@@ -181,12 +193,15 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Grid Padding="16,8,28,8" ColumnSpacing="12"
+                    <Grid Padding="16,8,28,8" ColumnSpacing="{x:Bind vm:AdaptiveLayout.Current.ListSpacing, Mode=OneWay}"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="60" />
-                            <ColumnDefinition Width="60" />
+                            <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px60, Mode=OneWay}" />
                             <ColumnDefinition Width="3*" />
+                            <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px130, Mode=OneWay}" />
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition Width="76" />
                             <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px48, Mode=OneWay}" />
                             <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star1_2, Mode=OneWay}" />
                             <ColumnDefinition Width="52" />
@@ -194,12 +209,15 @@
                             <ColumnDefinition Width="32" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="#" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                        <TextBlock Grid.Column="1" Text="Starts" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                        <TextBlock Grid.Column="1" Text="Starts" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                         <TextBlock Grid.Column="2" Text="Song" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                        <TextBlock Grid.Column="3" Text="Year" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                        <TextBlock Grid.Column="4" Text="Genre" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                        <TextBlock Grid.Column="5" Text="Length" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                        <TextBlock Grid.Column="6" Text="Why it's here" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                        <TextBlock Grid.Column="3" Text="Waveform" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
+                        <TextBlock Grid.Column="4" Text="BPM" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                        <TextBlock Grid.Column="5" Text="Key" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                        <TextBlock Grid.Column="6" Text="Year" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                        <TextBlock Grid.Column="7" Text="Genre" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                        <TextBlock Grid.Column="8" Text="Length" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
+                        <TextBlock Grid.Column="9" Text="Why it's here" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
                     </Grid>
 
                     <!-- Drag songs to change the order -->
@@ -208,11 +226,14 @@
                               ItemsSource="{x:Bind ViewModel.Rows}">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:PlaylistRow">
-                                <Grid Padding="0,6,0,6" ColumnSpacing="12" ToolTipService.ToolTip="{x:Bind Path}">
+                                <Grid Padding="0,6,0,6" ColumnSpacing="{x:Bind vm:AdaptiveLayout.Current.ListSpacing, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Path}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="60" />
-                                        <ColumnDefinition Width="60" />
+                                        <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px60, Mode=OneWay}" />
                                         <ColumnDefinition Width="3*" />
+                                        <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px130, Mode=OneWay}" />
+                                        <ColumnDefinition Width="64" />
+                                        <ColumnDefinition Width="76" />
                                         <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px48, Mode=OneWay}" />
                                         <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star1_2, Mode=OneWay}" />
                                         <ColumnDefinition Width="52" />
@@ -226,20 +247,23 @@
                                         </Button>
                                         <TextBlock Text="{x:Bind Number, Mode=OneWay}" VerticalAlignment="Center" Opacity="0.6" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="1" Text="{x:Bind StartsAt, Mode=OneWay}" VerticalAlignment="Center" Opacity="0.6"
+                                    <TextBlock Grid.Column="1" Text="{x:Bind StartsAt, Mode=OneWay}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" VerticalAlignment="Center" Opacity="0.6"
                                                Style="{StaticResource CaptionTextBlockStyle}" />
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                         <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{x:Bind Artist}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7"
                                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="3" Text="{x:Bind Year}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="4" Text="{x:Bind Genre}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="5" Text="{x:Bind Length}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="6" Text="{x:Bind Reason}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" VerticalAlignment="Center" Opacity="0.7"
+                                    <Image Grid.Column="3" Source="{x:Bind Waveform, Mode=OneWay}" Width="120" Height="24" Stretch="Fill" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
+                                    <TextBlock Grid.Column="4" Text="{x:Bind BpmText, Mode=OneWay}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="5" Text="{x:Bind KeyText, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind KeyTooltip, Mode=OneWay}" />
+                                    <TextBlock Grid.Column="6" Text="{x:Bind Year}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="7" Text="{x:Bind Genre}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="8" Text="{x:Bind Length}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="9" Text="{x:Bind Reason}" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" VerticalAlignment="Center" Opacity="0.7"
                                                Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                ToolTipService.ToolTip="{x:Bind Reason}" />
-                                    <Button Grid.Column="7" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                    <Button Grid.Column="10" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
                                             Click="Remove_Click" Tag="{x:Bind}" ToolTipService.ToolTip="Remove from the playlist" AutomationProperties.Name="Remove from the playlist">
                                         <FontIcon Glyph="&#xE711;" FontSize="10" />
                                     </Button>

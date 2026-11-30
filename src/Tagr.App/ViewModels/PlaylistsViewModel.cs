@@ -5,12 +5,18 @@ using Tagr.Core.Playlists;
 namespace Tagr.App.ViewModels;
 
 /// <summary>One song in the generated playlist.</summary>
-public sealed class PlaylistRow(RankedTrack track) : ObservableObject
+public sealed class PlaylistRow : AnalysedRow
 {
+    public PlaylistRow(RankedTrack track)
+    {
+        Track = track;
+        Analysis = App.AnalysisService.Get(track.Track.Path);
+    }
+
     private int _number;
     private string _startsAt = "";
 
-    public RankedTrack Track { get; } = track;
+    public RankedTrack Track { get; }
     public string Title => Track.Title;
     public string Artist => Track.Artist;
     public string Year => Track.Year?.ToString() ?? "—";
@@ -221,6 +227,20 @@ public sealed class PlaylistsViewModel : ObservableObject
     }
 
     public void Cancel() => _cts?.Cancel();
+
+    /// <summary>Fills in tempo, key and waveform for playlist songs whose analysis has just finished.</summary>
+
+    public void ApplyAnalysis(IReadOnlyDictionary<string, AnalysisSummary> results)
+
+    {
+
+        foreach (var row in Rows)
+
+            if (results.TryGetValue(row.Path, out var summary)) row.Analysis = summary;
+
+    }
+
+    
 
     public void Remove(PlaylistRow row) => Rows.Remove(row);
 

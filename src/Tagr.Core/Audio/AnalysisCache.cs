@@ -6,7 +6,7 @@ namespace Tagr.Core.Audio;
 /// </summary>
 public sealed class AnalysisCache(string? folder = null)
 {
-    private const int Version = 1;
+    private const int Version = 3;
 
     public string Folder { get; } = folder ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tagr", "analysis");
@@ -49,6 +49,8 @@ public sealed class AnalysisCache(string? folder = null)
             w.Write(t.Bpm); w.Write(t.FirstBeatSeconds); w.Write(t.DownbeatOffset); w.Write(t.Confidence);
             w.Write(t.Margin); w.Write(t.DoubleFit); w.Write(t.Contrast);
         }
+        w.Write(a.Key is not null);
+        if (a.Key is { } k) { w.Write(k.Tonic); w.Write(k.Minor); w.Write(k.Confidence); }
         Bytes(w, a.Detail);
         w.Write(a.ColorDetail.Length);
         foreach (var v in a.ColorDetail) w.Write(v);
@@ -72,6 +74,7 @@ public sealed class AnalysisCache(string? folder = null)
                 {
                     Margin = r.ReadDouble(), DoubleFit = r.ReadDouble(), Contrast = r.ReadDouble(),
                 };
+            MusicalKey? key = r.ReadBoolean() ? new MusicalKey(r.ReadInt32(), r.ReadBoolean(), r.ReadDouble()) : null;
             var detail = Bytes(r);
             var color = new ushort[r.ReadInt32()];
             for (var i = 0; i < color.Length; i++) color[i] = r.ReadUInt16();
@@ -81,7 +84,7 @@ public sealed class AnalysisCache(string? folder = null)
             for (var i = 0; i < seek.Length; i++) seek[i] = r.ReadUInt32();
             return new TrackAnalysis
             {
-                Duration = duration, Tempo = tempo, Detail = detail, ColorDetail = color, Preview = preview, TinyPreview = tiny, SeekIndex = seek,
+                Duration = duration, Tempo = tempo, Key = key, Detail = detail, ColorDetail = color, Preview = preview, TinyPreview = tiny, SeekIndex = seek,
             };
         }
         catch (Exception ex) when (ex is IOException or EndOfStreamException or UnauthorizedAccessException)

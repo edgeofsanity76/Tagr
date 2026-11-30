@@ -1,0 +1,129 @@
+using System.Collections.Concurrent;
+using Microsoft.UI.Dispatching;
+using Tagr.Core.Audio;
+
+namespace Tagr.App.ViewModels;
+
+/// <summary>What the lists show from a song's analysis.</summary>
+public sealed record AnalysisSummary(double? Bpm, string? Key, string? Camelot, byte[] Preview);
+
+/// <summary>
+/// Analyses every library song in the background (tempo, key, waveforms, beatgrid) with several worker threads at
+/// below-normal priority, so the app stays responsive. Results are cached on disk (see <see cref="AnalysisCache"/>),
+/// so after the first run start-up only reads the cache, and the USB export reuses them.
+/// </summary>
+public sealed class AnalysisService : ObservableObject
+{
+    private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
+    private readonly ConcurrentDictionary<string, AnalysisSummary> _results = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentQueue<(string Path, AnalysisSummary Summary)> _arrived = new();
+    private readonly DispatcherQueueTimer _flush;
+    private CancellationTokenSource? _cts;
+    private int _done, _total;
+    private bool _isRunning;
+
+    public AnalysisService()
+    {
+        // Hand results to the lists a few times a second rather than one at a time.
+        _flush = _ui.CreateTimer();
+        _flush.Interval = TimeSpan.FromMilliseconds(400);
+        _flush.Tick += (_, _) => Flush();
+    }
+
+    /// <summary>Raised on the UI thread with songs whose analysis has just become available.</summary>
+    public event EventHandler<IReadOnlyDictionary<string, AnalysisSummary>>? Analysed;
+
+    public bool IsRunning { get => _isRunning; private set { if (SetProperty(ref _isRunning, value)) OnPropertyChanged(nameof(StatusText)); } }
+
+    public double Progress => _total == 0 ? 0 : 100.0 * _done / _total;
+
+    public string StatusText => IsRunning ? $"Analysing beats, keys and waveforms… {_done:N0} of {_total:N0}" : "";
+
+    public AnalysisSummary? Get(string path) => _results.GetValueOrDefault(path);
+
+    /// <summary>Analyses these songs in the background (songs already done are skipped), replacing any run in progress.</summary>
+    public void Start(IReadOnlyList<string> paths)
+    {
+        Cancel();
+        var todo = paths.Where(p => !_results.ContainsKey(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (todo.Count == 0) return;
+
+        var cts = _cts = new CancellationTokenSource();
+        var queue = new ConcurrentQueue<string>(todo);
+        _done = 0;
+        _total = todo.Count;
+        IsRunning = true;
+        _flush.Start();
+        RaiseProgress();
+
+        var workers = Math.Clamp(App.Settings.MaxParallelism, 1, Environment.ProcessorCount);
+        var remaining = workers;
+        for (var w = 0; w < workers; w++)
+        {
+            var thread = new Thread(() =>
+            {
+                while (!cts.IsCancellationRequested && queue.TryDequeue(out var path))
+                {
+                    try
+                    {
+                        var a = App.Analysis.GetOrAnalyze(path, cts.Token);
+                        _arrived.Enqueue((path, Summarise(a)));
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        Diagnostics.Log($"Couldn't analyse {path}", ex); // a damaged file is skipped
+                    }
+                    Interlocked.Increment(ref _done);
+                }
+                if (Interlocked.Decrement(ref remaining) == 0)
+                    _ui.TryEnqueue(() => { if (_cts == cts) Finish(); });
+            })
+            {
+                IsBackground = true,
+                Priority = ThreadPriority.BelowNormal, // keep the app responsive while it works
+                Name = $"Tagr analysis {w + 1}",
+            };
+            thread.Start();
+        }
+    }
+
+    public void Cancel()
+    {
+        _cts?.Cancel();
+        _cts = null;
+        if (IsRunning) Finish();
+    }
+
+    private void Finish()
+    {
+        Flush();
+        _flush.Stop();
+        IsRunning = false;
+        RaiseProgress();
+    }
+
+    private void Flush()
+    {
+        var batch = new Dictionary<string, AnalysisSummary>(StringComparer.OrdinalIgnoreCase);
+        while (_arrived.TryDequeue(out var item))
+        {
+            _results[item.Path] = item.Summary;
+            batch[item.Path] = item.Summary;
+        }
+        if (batch.Count > 0) Analysed?.Invoke(this, batch);
+        RaiseProgress();
+    }
+
+    private void RaiseProgress()
+    {
+        OnPropertyChanged(nameof(Progress));
+        OnPropertyChanged(nameof(StatusText));
+    }
+
+    private static AnalysisSummary Summarise(TrackAnalysis a) =>
+        new(a.Tempo is { IsConfident: true } t ? t.Bpm : null, a.Key?.Name, a.Key?.Camelot, a.Preview);
+}

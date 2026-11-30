@@ -8,6 +8,9 @@ public sealed record TrackAnalysis
     /// <summary>Null when no clear beat was found (then no beatgrid is written).</summary>
     public TempoResult? Tempo { get; init; }
 
+    /// <summary>The musical key, or null if it couldn't be worked out.</summary>
+    public MusicalKey? Key { get; init; }
+
     /// <summary>150 entries per second: low 5 bits height (0-31), high 3 bits whiteness (more treble = whiter).</summary>
     public required byte[] Detail { get; init; }
 
@@ -20,7 +23,10 @@ public sealed record TrackAnalysis
     /// <summary>100 columns for the whole track, height 0-15.</summary>
     public required byte[] TinyPreview { get; init; }
 
-    /// <summary>400 byte offsets into the file, evenly spaced in time, for fast seeking in MP3s.</summary>
+    /// <summary>
+    /// Seek index as rekordbox writes it: 400 entries evenly spaced in time (byte offsets for variable-bitrate files,
+    /// all zero for constant bitrate, where the player can work positions out), then the audio length in bytes.
+    /// </summary>
     public required uint[] SeekIndex { get; init; }
 }
 
@@ -45,6 +51,18 @@ public static class TrackAnalyzer
         var highAlpha = OnePole(2500, rate);
         double low = 0, lowForHigh = 0;
 
+        // The key is worked out from a lighter copy of the audio (about 11 kHz is plenty for notes up to 2 kHz).
+
+        var decimate = Math.Max(1, (int)Math.Round(rate / 11025.0));
+
+        var chroma = new KeyDetector.ChromaAccumulator(rate / (double)decimate);
+
+        double keySum = 0;
+
+        var keyCount = 0;
+
+        
+
         var peaks = new List<float>();
         var lows = new List<float>();
         var mids = new List<float>();
@@ -61,6 +79,12 @@ public static class TrackAnalyzer
                 double s = 0;
                 for (var c = 0; c < channels; c++) s += buffer[i + c];
                 s /= channels;
+
+                keySum += s;
+
+                if (++keyCount == decimate) { chroma.Add((float)(keySum / decimate)); keySum = 0; keyCount = 0; }
+
+                
 
                 low += lowAlpha * (s - low);
                 lowForHigh += highAlpha * (s - lowForHigh);
@@ -124,6 +148,7 @@ public static class TrackAnalyzer
         {
             Duration = duration,
             Tempo = tempo,
+            Key = KeyDetector.FromChroma(chroma.Chroma),
             Detail = detail,
             ColorDetail = color,
             Preview = Columns(detail, 400, 31),
@@ -174,10 +199,10 @@ public static class Mp3FrameIndex
     private static readonly int[] Mpeg1Rates = [44100, 48000, 32000, 0];
 
     /// <summary>Byte offsets of every MP3 frame and the samples in each, skipping an ID3v2 tag at the start.</summary>
-    public static List<(long Offset, int Samples, int Rate)> Frames(string path)
+    public static List<(long Offset, int Samples, int Rate, int Length)> Frames(string path)
     {
         var data = File.ReadAllBytes(path);
-        var frames = new List<(long, int, int)>();
+        var frames = new List<(long, int, int, int)>();
         long pos = 0;
         if (data.Length > 10 && data[0] == 'I' && data[1] == 'D' && data[2] == '3')
             pos = 10 + ((data[6] & 0x7F) << 21 | (data[7] & 0x7F) << 14 | (data[8] & 0x7F) << 7 | (data[9] & 0x7F));
@@ -199,18 +224,28 @@ public static class Mp3FrameIndex
             var length = samples / 8 * bitrate / rate + padding;
             if (length < 4) { pos++; continue; }
 
-            frames.Add((pos, samples, rate));
+            frames.Add((pos, samples, rate, length));
             pos += length;
         }
         return frames;
     }
 
-    /// <summary><paramref name="points"/> byte offsets, evenly spaced in time through the track.</summary>
+    /// <summary>Every frame is the same size, give or take the one padding byte.</summary>
+    private static bool IsConstantBitrate(List<(long Offset, int Samples, int Rate, int Length)> frames) =>
+        frames.Max(f => f.Length) - frames.Min(f => f.Length) <= 1;
+
+    /// <summary>
+    /// <paramref name="points"/> entries evenly spaced in time, then the audio length in bytes (as rekordbox does).
+    /// For constant-bitrate files rekordbox leaves the entries at zero; for variable bitrate they are byte offsets.
+    /// </summary>
     public static uint[] SeekIndex(string path, int points)
     {
         var frames = Frames(path);
-        var index = new uint[points];
+        var index = new uint[points + 1];
         if (frames.Count == 0) return index;
+        var audioBytes = frames[^1].Offset + frames[^1].Length - frames[0].Offset;
+        index[points] = (uint)Math.Min(uint.MaxValue, audioBytes);
+        if (IsConstantBitrate(frames)) return index;
         var times = new double[frames.Count];
         double t = 0;
         for (var i = 0; i < frames.Count; i++) { times[i] = t; t += frames[i].Samples / (double)frames[i].Rate; }

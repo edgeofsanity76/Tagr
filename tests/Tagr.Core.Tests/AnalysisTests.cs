@@ -90,7 +90,7 @@ public class AnalysisTests
         ColorDetail = Enumerable.Range(0, 30 * 150).Select(i => (ushort)i).ToArray(),
         Preview = new byte[400],
         TinyPreview = new byte[100],
-        SeekIndex = Enumerable.Range(0, 400).Select(i => (uint)(1000 + i * 100)).ToArray(),
+        SeekIndex = Enumerable.Range(0, 401).Select(i => (uint)(1000 + i * 100)).ToArray(),
     };
 
     /// <summary>Walks the tagged sections of an ANLZ file (big-endian), as crate-digger describes.</summary>
@@ -133,7 +133,7 @@ public class AnalysisTests
         Assert.Equal(100u, BinaryPrimitives.ReadUInt32BigEndian(pqtz.AsSpan(28)));
         Assert.Equal(2, BinaryPrimitives.ReadUInt16BigEndian(pqtz.AsSpan(32)));
 
-        Assert.Equal(12 + 4 + 1600, s["PVBR"].Length);
+        Assert.Equal(12 + 4 + 1604, s["PVBR"].Length); // 400 entries + audio length, as rekordbox writes
         Assert.Equal(400u, BinaryPrimitives.ReadUInt32BigEndian(s["PWAV"].AsSpan(12)));
         Assert.Equal(20 + 400, s["PWAV"].Length);
         Assert.Equal(20 + 100, s["PWV2"].Length);
@@ -153,7 +153,7 @@ public class AnalysisTests
         var a = SampleAnalysis(null);
         var s = Sections(AnlzWriter.Ext("/Contents/x.mp3", a));
 
-        Assert.Equal(["PPTH", "PWV3", "PCOB", "PWV5"], s.Keys);
+        Assert.Equal(["PPTH", "PWV3", "PCOB", "PCO2", "PWV5"], s.Keys);
         Assert.Equal((uint)a.Detail.Length, BinaryPrimitives.ReadUInt32BigEndian(s["PWV3"].AsSpan(16)));
         Assert.Equal(0x00960000u, BinaryPrimitives.ReadUInt32BigEndian(s["PWV3"].AsSpan(20)));
         Assert.Equal(24 + a.Detail.Length, s["PWV3"].Length);

@@ -110,6 +110,9 @@ public sealed class LibraryViewModel : ObservableObject
         {
             var tracks = await _scanner.ScanAsync(Folders.ToList(), App.Settings.MaxParallelism, progress, _cts.Token);
             SetTracks(tracks);
+            
+            // Analyse tempo, key and waveforms in the background (cached, so only new or changed songs take time).
+            StartAnalysis();
             StatusText = _all.Count == 0
                 ? "No MP3 files found in your folders."
                 : $"Scanned {_all.Count:N0} tracks in {Folders.Count} {(Folders.Count == 1 ? "folder" : "folders")}. {IssueCount:N0} need attention.";
@@ -158,9 +161,34 @@ public sealed class LibraryViewModel : ObservableObject
         ApplyFilter();
     }
 
+    private readonly Dictionary<string, TrackRow> _byPath = new(StringComparer.OrdinalIgnoreCase);
+    private bool _listening;
+
+    private void StartAnalysis()
+    {
+        var service = App.AnalysisService;
+        if (!_listening)
+        {
+            service.Analysed += (_, results) =>
+            {
+                foreach (var (path, summary) in results)
+                    if (_byPath.TryGetValue(path, out var row)) row.Analysis = summary;
+                App.Playlists.ApplyAnalysis(results);
+            };
+            _listening = true;
+        }
+        service.Start(_all.Where(r => !r.File.HasError).Select(r => r.File.Path).ToList());
+    }
+
     private void SetTracks(IReadOnlyList<TrackFile> tracks)
     {
         _all = tracks.Select(t => new TrackRow(t)).ToList();
+        _byPath.Clear();
+        foreach (var row in _all)
+        {
+            _byPath[row.File.Path] = row;
+            if (_listening) row.Analysis = App.AnalysisService.Get(row.File.Path);
+        }
         IssueCount = _all.Count(r => r.HasIssues);
         OnPropertyChanged(nameof(TotalText));
         OnPropertyChanged(nameof(CompleteText));

@@ -49,6 +49,7 @@ public partial class App : Application
     {
         try
         {
+            _analysisService?.Cancel();
             _player?.Dispose();
             Library.Cancel();
             Review.Cancel();
@@ -80,6 +81,11 @@ public partial class App : Application
     public static ReviewViewModel Review { get; } = new();
 
     public static PlaylistsViewModel Playlists { get; } = new();
+
+    private static AnalysisService? _analysisService;
+
+    /// <summary>Background analysis of library songs (tempo, key, waveforms). Created on first use, on the UI thread.</summary>
+    public static AnalysisService AnalysisService => _analysisService ??= new();
 
     private static PlayerViewModel? _player;
 

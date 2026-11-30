@@ -22,7 +22,7 @@ public sealed class AdaptiveLayout : ObservableObject
         private set
         {
             if (!SetProperty(ref _isNarrow, value)) return;
-            foreach (var name in new[] { nameof(WideOnly), nameof(Px48), nameof(Px52), nameof(Px60), nameof(Px64), nameof(Px120), nameof(Star1_2), nameof(Star1_5), nameof(Star2), nameof(PlayerInfoWidth), nameof(OptionsPanelWidth) })
+            foreach (var name in new[] { nameof(WideOnly), nameof(Px48), nameof(Px130), nameof(Px52), nameof(Px60), nameof(Px64), nameof(Px120), nameof(Star1_2), nameof(Star1_5), nameof(Star2), nameof(PlayerInfoWidth), nameof(OptionsPanelWidth), nameof(ListSpacing) })
                 OnPropertyChanged(name);
         }
     }
@@ -34,6 +34,7 @@ public sealed class AdaptiveLayout : ObservableObject
 
     // Column widths that become 0 in a narrow window.
     public GridLength Px48 => Wide(new GridLength(48));
+    public GridLength Px130 => Wide(new GridLength(130));
     public GridLength Px52 => Wide(new GridLength(52));
     public GridLength Px60 => Wide(new GridLength(60));
     public GridLength Px64 => Wide(new GridLength(64));
@@ -41,6 +42,12 @@ public sealed class AdaptiveLayout : ObservableObject
     public GridLength Star1_2 => Wide(new GridLength(1.2, GridUnitType.Star));
     public GridLength Star1_5 => Wide(new GridLength(1.5, GridUnitType.Star));
     public GridLength Star2 => Wide(new GridLength(2, GridUnitType.Star));
+
+    /// <summary>Gap between list columns: smaller when narrow (hidden columns still take a gap each).</summary>
+
+    public double ListSpacing => _isNarrow ? 4 : 12;
+
+    
 
     /// <summary>Width of the options panel on the Playlists page.</summary>
     public GridLength OptionsPanelWidth => new(_isNarrow ? 270 : 320);

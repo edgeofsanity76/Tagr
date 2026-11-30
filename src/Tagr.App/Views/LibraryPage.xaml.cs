@@ -13,6 +13,9 @@ public sealed partial class LibraryPage : Page
 
     public LibraryViewModel ViewModel => App.Library;
 
+    /// <summary>Background analysis progress (tempo, key, waveforms).</summary>
+    public AnalysisService Analysis => App.AnalysisService;
+
     private async void AddFolder_Click(object sender, RoutedEventArgs e)
     {
         var folder = await FolderPickerHelper.PickAsync();
