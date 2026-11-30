@@ -141,7 +141,7 @@ public class AnalysisTests
         Assert.Equal(64, beats); // 30 s at 128 BPM from 0.1 s
         Assert.Equal(1, BinaryPrimitives.ReadUInt16BigEndian(pqtz.AsSpan(24)));
         Assert.Equal(12800, BinaryPrimitives.ReadUInt16BigEndian(pqtz.AsSpan(26)));
-        Assert.Equal(100u, BinaryPrimitives.ReadUInt32BigEndian(pqtz.AsSpan(28)));
+        Assert.Equal(143u, BinaryPrimitives.ReadUInt32BigEndian(pqtz.AsSpan(28))); // 0.1 s + the 43 ms grid offset
         Assert.Equal(2, BinaryPrimitives.ReadUInt16BigEndian(pqtz.AsSpan(32)));
 
         Assert.Equal(12 + 4 + 1604, s["PVBR"].Length); // 400 entries + audio length, as rekordbox writes
@@ -151,11 +151,11 @@ public class AnalysisTests
     }
 
     [Fact]
-    public void Unconfident_tempo_writes_no_beatgrid()
+    public void Every_track_with_a_tempo_gets_a_beatgrid_so_quantize_works()
     {
         var dat = AnlzWriter.Dat("/Contents/x.mp3", SampleAnalysis(new TempoResult(120, 0, 0, 0.1)));
 
-        Assert.DoesNotContain("PQTZ", Sections(dat).Keys);
+        Assert.Contains("PQTZ", Sections(dat).Keys);
     }
 
     [Fact]

@@ -104,9 +104,16 @@
                             </Grid>
                         </StackPanel>
                         <StackPanel Spacing="4">
-                            <ComboBox Header="Crowd" HorizontalAlignment="Stretch"
-                                      ItemsSource="{x:Bind ViewModel.CrowdNames}"
-                                      SelectedIndex="{x:Bind ViewModel.CrowdIndex, Mode=TwoWay}" />
+                            <TextBlock Text="Crowd" />
+                            <DropDownButton HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            ToolTipService.ToolTip="Pick one or more age groups; the playlist favours songs from when they were young">
+                                <TextBlock Text="{x:Bind ViewModel.CrowdText, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <DropDownButton.Flyout>
+                                    <Flyout Placement="Bottom" Opening="AgeFlyout_Opening">
+                                        <StackPanel x:Name="AgePanel" Spacing="2" />
+                                    </Flyout>
+                                </DropDownButton.Flyout>
+                            </DropDownButton>
                             <TextBlock Text="{x:Bind ViewModel.CrowdHint, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" />
                         </StackPanel>
                         <NumberBox Header="Length (hours)" Minimum="0.25" Maximum="24" SmallChange="0.5" LargeChange="1"

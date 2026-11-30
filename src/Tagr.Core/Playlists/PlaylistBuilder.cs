@@ -24,6 +24,17 @@ public sealed record PlaylistRequest(
     public double? Strictness { get; init; }
 
     public double EffectiveStrictness => Math.Clamp(Strictness ?? Theme.DefaultStrictness, 0, 1);
+
+    /// <summary>
+    /// Several age groups at once (for example 18-30 and 45-60 at a mixed party). Each group's era counts the same:
+    /// a song fits if it fits any of them. Null or empty uses <see cref="Crowd"/> alone.
+    /// </summary>
+    public IReadOnlyList<Crowd>? Crowds { get; init; }
+
+    public IReadOnlyList<Crowd> EffectiveCrowds => Crowds is { Count: > 0 } c ? c : [Crowd];
+
+    /// <summary>Every age is welcome: no era is favoured.</summary>
+    public bool IsEveryone => EffectiveCrowds.Any(c => c.IsEveryone);
 }
 
 /// <summary>A library track with how well it suits the request and why.</summary>
@@ -71,7 +82,7 @@ public static partial class PlaylistBuilder
         var theme = request.Theme;
         var keywords = Matcher(theme.Keywords);
         var avoid = Matcher(theme.Avoid);
-        var (eraFrom, eraTo) = request.Crowd.Window(request.Year);
+        var eras = request.EffectiveCrowds.Select(c => c.Window(request.Year)).ToList();
         var strictness = request.EffectiveStrictness;
         var onlyMatches = strictness >= 0.95;
 
@@ -111,9 +122,9 @@ public static partial class PlaylistBuilder
             // otherwise the crowd's nostalgia window.
             var eraFit = !theme.UseCrowdEra
                 ? (year is null ? 0.2 : Fade(year.Value, theme.FromYear ?? int.MinValue, theme.ToYear ?? int.MaxValue, 3.0))
-                : request.Crowd.IsEveryone ? 1
+                : request.IsEveryone ? 1
                 : year is null ? 0.35
-                : Fade(year.Value, eraFrom, eraTo, 4.0);
+                : eras.Max(e => Fade(year.Value, e.From, e.To, 4.0)); // the best fit among the chosen age groups
 
             var popFit = pop?.Score ?? 0.5; // unknown: neither helps nor hurts
             var score = 0.40 * themeFit + 0.35 * eraFit + 0.25 * popFit;

@@ -60,15 +60,34 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         }
     }
 
-    /// <summary>The years the crowd favours, e.g. "1978–2006".</summary>
+    private readonly HashSet<string> _ages = [];
+
+    /// <summary>The age groups to choose from (everything but "Everyone": choosing none means everyone).</summary>
+    public IReadOnlyList<Crowd> AgeGroups { get; } = Crowd.Presets.Where(c => !c.IsEveryone).ToList();
+
+    public bool IsAgeSelected(string name) => _ages.Contains(name);
+
+    public void SetAge(string name, bool on)
+    {
+        if (!(on ? _ages.Add(name) : _ages.Remove(name))) return;
+        if (on && AgeGroups.First(c => c.Name == name).FamilyFriendly) AvoidExplicit = true;
+        OnPropertyChanged(nameof(CrowdText));
+        OnPropertyChanged(nameof(CrowdHint));
+    }
+
+    private List<Crowd> SelectedCrowds => AgeGroups.Where(c => _ages.Contains(c.Name)).ToList();
+
+    /// <summary>"Everyone", or the chosen groups, e.g. "18-30, 45-60".</summary>
+    public string CrowdText => _ages.Count == 0 ? "Everyone" : string.Join(", ", SelectedCrowds.Select(c => c.Name));
+
+    /// <summary>The years the chosen groups favour, e.g. "1978–2006, 2008–2026".</summary>
     public string CrowdHint
     {
         get
         {
-            var crowd = Crowd.Presets[_crowdIndex];
-            if (crowd.IsEveryone) return "Any year";
-            var (from, to) = crowd.Window(DateTime.Now.Year);
-            return $"{from}–{to}";
+            if (_ages.Count == 0) return "Any year";
+            var year = DateTime.Now.Year;
+            return string.Join(", ", SelectedCrowds.Select(c => c.Window(year)).Select(w => $"{w.From}–{w.To}"));
         }
     }
 
@@ -171,8 +190,9 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
             FromYear = double.IsNaN(FromYear) ? null : (int)FromYear,
             ToYear = double.IsNaN(ToYear) ? null : (int)ToYear,
         };
-        var request = new PlaylistRequest(theme, Crowd.Presets[_crowdIndex], TimeSpan.FromHours(Hours), _seed, AvoidExplicit)
+        var request = new PlaylistRequest(theme, Crowd.Presets[0], TimeSpan.FromHours(Hours), _seed, AvoidExplicit)
         {
+            Crowds = SelectedCrowds,
             LibraryRoots = App.Settings.LibraryFolders,
             Strictness = Strictness / 100,
         };

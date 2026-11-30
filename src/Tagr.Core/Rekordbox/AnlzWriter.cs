@@ -21,7 +21,7 @@ public static class AnlzWriter
             Path(devicePath),
             Section("PVBR", Be32(0), analysis.SeekIndex.SelectMany(Be32).ToArray()),
         };
-        if (analysis.Tempo is { IsUsable: true } tempo) sections.Add(BeatGrid(tempo, analysis.Duration.TotalSeconds));
+        if (analysis.Tempo is { } tempo) sections.Add(BeatGrid(tempo, analysis.Duration.TotalSeconds));
         sections.Add(Section("PWAV", [.. Be32((uint)analysis.Preview.Length), .. Be32(0x0001_0000)], analysis.Preview));
         sections.Add(Section("PWV2", [.. Be32((uint)analysis.TinyPreview.Length), .. Be32(0x0001_0000)], analysis.TinyPreview));
         sections.Add(CueList(hotCues: true));
@@ -47,8 +47,16 @@ public static class AnlzWriter
     /// <summary>
     /// Beatgrid: u4 0, u4 0x00080000, u4 beat count, then per beat u2 position in bar (1-4), u2 BPM × 100, u4 time in ms.
     /// </summary>
+    /// <summary>
+    /// Tagr's beats come out about 43 ms before rekordbox's (decoder delay and onset lag): measured on four songs
+    /// against a real rekordbox export, three were 40–46 ms early. The grid is shifted by this so quantize lands on
+    /// the beat like rekordbox's.
+    /// </summary>
+    public const double GridOffsetSeconds = 0.043;
+
     public static byte[] BeatGrid(TempoResult tempo, double durationSeconds)
     {
+        tempo = tempo with { FirstBeatSeconds = tempo.FirstBeatSeconds + GridOffsetSeconds };
         var tempo100 = (ushort)Math.Round(tempo.Bpm * 100);
         var beats = TempoDetector.Grid(tempo, durationSeconds).ToList();
         var body = new byte[beats.Count * 8];

@@ -98,7 +98,7 @@ public static class RekordboxUsbExport
                 var bpm = result.Tempo?.Bpm; // the best estimate, even when the beat isn't clear
                 lock (analysis) analysis[p.Track.Path] = new UsbTrackAnalysis($"{folder}/{name}.DAT", bpm, result.Key?.Name);
                 Interlocked.Increment(ref analysed);
-                if (result.Tempo is { IsUsable: true }) Interlocked.Increment(ref withGrid);
+                if (result.Tempo is not null) Interlocked.Increment(ref withGrid);
                 progress?.Report((Interlocked.Increment(ref done), plan.Count, "Analysing beats and waveforms"));
             }).ConfigureAwait(false);
         }

@@ -64,6 +64,21 @@ public sealed partial class PlaylistsPage : Page
             box.IsChecked = ViewModel.IsKeySelected((string)box.Tag);
     }
 
+    // Age groups: tick several; none ticked means everyone.
+    private void AgeFlyout_Opening(object sender, object e)
+    {
+        if (AgePanel.Children.Count == 0)
+            foreach (var crowd in ViewModel.AgeGroups)
+            {
+                var box = new CheckBox { Content = crowd.Name, Tag = crowd.Name };
+                box.Checked += (_, _) => ViewModel.SetAge(crowd.Name, true);
+                box.Unchecked += (_, _) => ViewModel.SetAge(crowd.Name, false);
+                AgePanel.Children.Add(box);
+            }
+        foreach (var box in AgePanel.Children.OfType<CheckBox>())
+            box.IsChecked = ViewModel.IsAgeSelected((string)box.Tag);
+    }
+
     private void PlayRow_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is PlaylistRow row) _commands.PlayFrom(ViewModel.Rows.IndexOf(row));

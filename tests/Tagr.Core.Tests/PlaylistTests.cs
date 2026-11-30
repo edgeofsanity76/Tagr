@@ -124,6 +124,22 @@ public class PlaylistTests
     }
 
     [Fact]
+    public void Several_age_groups_favour_each_of_their_eras()
+    {
+        // In 2026: 18-30 loved 2008-2033, 45-60 loved 1978-2006; 1960 fits neither.
+        var library = new[] { Song("Seventies", "Hit", 1990), Song("Now", "Hit", 2020), Song("Sixties", "Hit", 1960) };
+        var request = new PlaylistRequest(Theme("Anything"), Everyone, TimeSpan.FromHours(1), CurrentYear: 2026)
+        {
+            Crowds = [CrowdNamed("18-30"), CrowdNamed("45-60")],
+        };
+
+        var ranked = PlaylistBuilder.Rank(library, request);
+
+        Assert.Equal("Sixties", ranked[^1].Artist);
+        Assert.Equal(ranked[0].Score, ranked[1].Score, 3); // both groups' songs count the same
+    }
+
+    [Fact]
     public void Popular_songs_rank_higher_and_explicit_ones_can_be_left_out()
     {
         var hit = Song("A", "Big Hit");
