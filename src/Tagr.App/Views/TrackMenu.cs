@@ -94,7 +94,7 @@ internal static class TrackMenu
         menu.Items.Add(Item("Write BPM", "", async () => await App.Review.WriteBpmAsync(tracks)));
         var grid = new MenuFlyoutSubItem { Text = "Beat grid" };
         var paths = tracks.Select(t => t.Path).ToList();
-        grid.Items.Add(Item(tracks.Count > 1 ? $"Edit {tracks.Count} grids…" : "Edit…", "", () => new BeatGridWindow(tracks, 0).Activate()));
+        grid.Items.Add(Item(tracks.Count > 1 ? $"Edit {tracks.Count} grids…" : "Edit…", "", () => BeatGridQueue.Edit(tracks)));
         grid.Items.Add(new MenuFlyoutSeparator());
         grid.Items.Add(Item("Move half a beat", "", () => BeatGrids.Nudge(paths, null)));
         grid.Items.Add(Item("Bar starts one beat later", "", () => BeatGrids.NudgeBeats(paths, 1)));

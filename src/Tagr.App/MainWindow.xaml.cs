@@ -102,7 +102,7 @@ public sealed partial class MainWindow : Window
         if (Player.Current is not { } item) return;
         var track = App.Library.AllTracks.FirstOrDefault(t => string.Equals(t.Path, item.Path, StringComparison.OrdinalIgnoreCase))
                     ?? Tagr.Core.Scanning.LibraryScanner.ReadTrack(item.Path);
-        new Views.BeatGridWindow(track).Activate();
+        Views.BeatGridQueue.Edit([track]);
     }
 
     private void Seek(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
@@ -147,6 +147,7 @@ public sealed partial class MainWindow : Window
                 "review" => typeof(ReviewPage),
                 "playlists" => typeof(PlaylistsPage),
                 "manual" => typeof(ManualPlaylistsPage),
+                "grid" => typeof(BeatGridPage),
                 _ => typeof(LibraryPage),
             };
         if (ContentFrame.CurrentSourcePageType != page || args.IsSettingsSelected)

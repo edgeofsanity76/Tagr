@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Tagr.App.Views.BeatGridPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Tagr.App.Views"
+    NavigationCacheMode="Required"
+    KeyDown="Page_KeyDown">
+
+    <Grid Padding="32,8,32,20" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="2">
+            <TextBlock Text="Beat grid" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock Text="Line the grid up with the beat. Drag any line to move the grid (red lines are beat 1 of a bar), Ctrl-drag to change the tempo. Scroll to zoom."
+                       Opacity="0.7" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- The songs sent here (right-click › Beat grid › Edit) -->
+            <Border Style="{StaticResource CardStyle}" Padding="8">
+                <Grid RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid ColumnSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="CountText" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="4,0,0,0" Text="No songs" />
+                        <Button Grid.Column="1" Click="Previous_Click" ToolTipService.ToolTip="Previous song (Page Up)" AutomationProperties.Name="Previous song">
+                            <FontIcon Glyph="&#xE70E;" FontSize="12" />
+                        </Button>
+                        <Button Grid.Column="2" Click="Next_Click" ToolTipService.ToolTip="Next song (Page Down)" AutomationProperties.Name="Next song">
+                            <FontIcon Glyph="&#xE70D;" FontSize="12" />
+                        </Button>
+                    </Grid>
+                    <StackPanel Grid.Row="1" Spacing="4">
+                        <TextBlock Text="Selected songs" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" Margin="4,0,0,0" />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="Bar −1" Tag="-beat" Click="Bulk_Click" ToolTipService.ToolTip="Bar starts one beat earlier" />
+                            <Button Content="Bar +1" Tag="beat" Click="Bulk_Click" ToolTipService.ToolTip="Bar starts one beat later" />
+                            <Button Content="½ beat" Tag="half" Click="Bulk_Click" ToolTipService.ToolTip="Move the grid half a beat" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="×2" Tag="double" Click="Bulk_Click" ToolTipService.ToolTip="Double the tempo" />
+                            <Button Content="÷2" Tag="half-tempo" Click="Bulk_Click" ToolTipService.ToolTip="Halve the tempo" />
+                            <Button Content="Reset" Tag="reset" Click="Bulk_Click" ToolTipService.ToolTip="Back to the detected grid" />
+                        </StackPanel>
+                    </StackPanel>
+                    <ListView x:Name="SongList" Grid.Row="2" SelectionMode="Extended" SelectionChanged="SongList_SelectionChanged" />
+                    <TextBlock x:Name="EmptyText" Grid.Row="2" Opacity="0.6" TextWrapping="Wrap" Margin="4,8"
+                               Text="Right-click songs anywhere in Tagr and choose Beat grid › Edit to bring them here." />
+                </Grid>
+            </Border>
+
+            <Grid x:Name="Editor" Grid.Column="1" RowSpacing="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Name="SongText" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+
+                <!-- Tempo and playback -->
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="PlayButton" Click="Play_Click" Height="32" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Play or pause (Space)">
+                        <FontIcon x:Name="PlayIcon" Glyph="&#xE768;" FontSize="14" />
+                    </Button>
+                    <ToggleButton x:Name="ClickToggle" Height="32" ToolTipService.ToolTip="Click on every beat while playing">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE7F6;" FontSize="14" />
+                            <TextBlock Text="Metronome" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <TextBlock Text="BPM" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <NumberBox x:Name="BpmBox" Width="110" Height="32" Minimum="40" Maximum="250" SmallChange="0.01" SpinButtonPlacementMode="Compact"
+                               ValueChanged="Bpm_ValueChanged" ToolTipService.ToolTip="Tempo of the grid" />
+                    <Button Content="×2" Height="32" Click="Double_Click" ToolTipService.ToolTip="Double the tempo" />
+                    <Button Content="÷2" Height="32" Click="Half_Click" ToolTipService.ToolTip="Halve the tempo" />
+                    <Button Content="Tap" Height="32" Click="Tap_Click" ToolTipService.ToolTip="Tap along to the beat (or press T) to set the tempo" />
+                    <TextBlock x:Name="TapText" VerticalAlignment="Center" Opacity="0.6" Style="{StaticResource CaptionTextBlockStyle}" />
+                </StackPanel>
+
+                <!-- The whole track: where the view is; click or drag to move it -->
+                <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="0" Height="48">
+                    <Grid x:Name="Overview" Background="Transparent"
+                          PointerPressed="Overview_PointerPressed" PointerMoved="Overview_PointerMoved" PointerReleased="Overview_PointerReleased"
+                          ToolTipService.ToolTip="The whole song: click or drag to move the view">
+                        <Image x:Name="OverviewImage" Stretch="Fill" />
+                        <Canvas x:Name="OverviewCanvas">
+                            <Border x:Name="Viewport" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="2" CornerRadius="3"
+                                    Background="#22FFFFFF" IsHitTestVisible="False" />
+                        </Canvas>
+                    </Grid>
+                </Border>
+
+                <!-- The waveform with the grid -->
+                <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="0" MinHeight="200">
+                    <local:CursorGrid x:Name="WaveArea" Background="Transparent" SizeChanged="WaveArea_SizeChanged"
+                                      PointerWheelChanged="Wave_PointerWheelChanged" PointerPressed="Wave_PointerPressed"
+                                      PointerMoved="Wave_PointerMoved" PointerReleased="Wave_PointerReleased" PointerExited="Wave_PointerExited"
+                                      DoubleTapped="Wave_DoubleTapped">
+                        <Canvas x:Name="WaveCanvas" UseLayoutRounding="False">
+                            <Image x:Name="WaveImage" Stretch="Fill" />
+                        </Canvas>
+                        <Canvas x:Name="GridCanvas" UseLayoutRounding="False" IsHitTestVisible="False" />
+                        <Canvas IsHitTestVisible="False" UseLayoutRounding="False">
+                            <Rectangle x:Name="Playhead" Width="2" Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                            <Border x:Name="DragBadge" Visibility="Collapsed" Padding="6,2" CornerRadius="4" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                <TextBlock x:Name="DragText" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                            </Border>
+                        </Canvas>
+                        <TextBlock x:Name="LoadingText" Text="Analyzing…" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" Visibility="Collapsed" />
+                    </local:CursorGrid>
+                </Border>
+
+                <!-- Nudge -->
+                <Grid Grid.Row="4" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="Move grid" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <Button Content="−½ beat" Tag="-half" Click="Nudge_Click" Height="32" />
+                        <Button Content="−10 ms" Tag="-0.010" Click="Nudge_Click" Height="32" />
+                        <Button Content="−1 ms" Tag="-0.001" Click="Nudge_Click" Height="32" />
+                        <Button Content="+1 ms" Tag="0.001" Click="Nudge_Click" Height="32" />
+                        <Button Content="+10 ms" Tag="0.010" Click="Nudge_Click" Height="32" />
+                        <Button Content="+½ beat" Tag="half" Click="Nudge_Click" Height="32" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="Bar starts" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <Button Content="1 beat earlier" Tag="-beat" Click="Nudge_Click" Height="32" ToolTipService.ToolTip="Move the red bar markers back one beat (the beats stay put)" />
+                        <Button Content="1 beat later" Tag="beat" Click="Nudge_Click" Height="32" ToolTipService.ToolTip="Move the red bar markers on one beat (the beats stay put)" />
+                    </StackPanel>
+                </Grid>
+
+                <Button Grid.Row="5" Content="Beat 1 at playhead" Click="SetHere_Click" Height="32" HorizontalAlignment="Left"
+                        ToolTipService.ToolTip="Put beat 1 of a bar where the playhead is (B)" />
+                <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <TextBlock x:Name="SavedText" VerticalAlignment="Center" Opacity="0.7" Margin="0,0,8,0" />
+                    <Button Content="Reset to detected" Click="Reset_Click" ToolTipService.ToolTip="Go back to the grid Tagr found for this song" />
+                    <Button Content="Discard changes" Click="Discard_Click" ToolTipService.ToolTip="Forget changes not saved yet, for all the songs" />
+                    <Button Content="Save" Style="{StaticResource AccentButtonStyle}" Click="Save_Click"
+                            ToolTipService.ToolTip="Use these grids for the songs (exports and BPM)" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

@@ -44,6 +44,9 @@
                 <NavigationViewItem Content="Smart playlist" Tag="playlists">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Shuffle" Foreground="{ThemeResource NavSmartBrush}" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Beat grid" Tag="grid" ToolTipService.ToolTip="Line beat grids up with the music">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9E9;" Foreground="{ThemeResource NavAnalyzeBrush}" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
                 <NavigationViewItem Content="About" Tag="about" ToolTipService.ToolTip="Version, credits and project page">
