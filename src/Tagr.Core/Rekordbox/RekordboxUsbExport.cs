@@ -12,6 +12,9 @@ public sealed record UsbExportResult(int Tracks, int Copied, int Playlists, stri
 
     /// <summary>Songs that got a beatgrid and BPM (the rest had no clear enough beat).</summary>
     public int WithBeatgrid { get; init; }
+
+    /// <summary>Different covers written (songs from one album share one).</summary>
+    public int Artwork { get; init; }
 }
 
 /// <summary>What the database needs from a track's analysis.</summary>
@@ -32,7 +35,8 @@ public static class RekordboxUsbExport
         int maxParallelism = 4,
         PlayerLayout? layout = null,
         IReadOnlyDictionary<string, double>? gridShifts = null,
-        IReadOnlyDictionary<string, Audio.TempoResult>? gridEdits = null)
+        IReadOnlyDictionary<string, Audio.TempoResult>? gridEdits = null,
+        Func<byte[], int, byte[]?>? resizeArtwork = null)
     {
         var tracks = playlists.SelectMany(p => p.Tracks)
             .Where(t => !t.HasError)
@@ -53,6 +57,9 @@ public static class RekordboxUsbExport
             await CopyAsync(source.FullName, target, cancellationToken).ConfigureAwait(false);
             copied++;
         }
+
+        progress?.Report((0, plan.Count, "Writing cover art"));
+        var art = WriteArtwork(driveRoot, plan, resizeArtwork, cancellationToken);
 
         // Analysis files: waveforms for every song, and a beatgrid where the beat is clear. Analyses are cached,
         // so songs exported before are quick.
@@ -108,7 +115,7 @@ public static class RekordboxUsbExport
         }
 
         progress?.Report((plan.Count, plan.Count, "Writing the rekordbox database"));
-        var pdb = BuildDatabase(plan, playlists, DateTime.Now, analysis, layout);
+        var pdb = BuildDatabase(plan, playlists, DateTime.Now, analysis, layout, art);
         var dbPath = Path.Combine(driveRoot, "PIONEER", "rekordbox", "export.pdb");
         Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
         var temp = dbPath + ".tmp";
@@ -124,8 +131,77 @@ public static class RekordboxUsbExport
             if (File.Exists(path)) File.Delete(path);
         }
 
-        return new UsbExportResult(plan.Count, copied, playlists.Count, dbPath) { Analysed = analysed, WithBeatgrid = withGrid };
+        return new UsbExportResult(plan.Count, copied, playlists.Count, dbPath) { Analysed = analysed, WithBeatgrid = withGrid, Artwork = art.Rows.Count };
     }
+
+    /// <summary>Covers for the database: the artwork rows, and which row each song uses.</summary>
+    public sealed record ArtworkSet(IReadOnlyList<(uint Id, string Path)> Rows, IReadOnlyDictionary<string, uint> ByTrack)
+    {
+        public static readonly ArtworkSet Empty = new([], new Dictionary<string, uint>());
+    }
+
+    /// <summary>
+    /// Writes each song's embedded cover as rekordbox does: /PIONEER/Artwork/00001/aN.jpg (80 px) and aN_m.jpg (240 px).
+    /// Identical covers (an album's songs) share one. <paramref name="resize"/> makes a JPEG of the given size; without
+    /// it the cover is written as it is (when it is already a JPEG).
+    /// </summary>
+    public static ArtworkSet WriteArtwork(string driveRoot, IReadOnlyList<PlannedTrack> plan, Func<byte[], int, byte[]?>? resize, CancellationToken ct = default)
+    {
+        var folder = Path.Combine(driveRoot, "PIONEER", "Artwork");
+        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); // the library on the drive is replaced
+        var rows = new List<(uint, string)>();
+        var byTrack = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+        var byHash = new Dictionary<string, uint>(StringComparer.Ordinal);
+        foreach (var p in plan)
+        {
+            ct.ThrowIfCancellationRequested();
+            var image = Cover(p.Track.Path);
+            if (image is null) continue;
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(image));
+            if (!byHash.TryGetValue(hash, out var id))
+            {
+                byte[]? small, large;
+                try
+                {
+                    small = resize is null ? (IsJpeg(image) ? image : null) : resize(image, 80);
+                    large = resize is null ? (IsJpeg(image) ? image : null) : resize(image, 240);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    small = large = null; // a cover that can't be read is left out
+                }
+                if (small is null || large is null) continue;
+                id = (uint)rows.Count + 1;
+                var dir = Path.Combine(folder, "00001");
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(Path.Combine(dir, $"a{id}.jpg"), small);
+                File.WriteAllBytes(Path.Combine(dir, $"a{id}_m.jpg"), large);
+                rows.Add((id, $"/PIONEER/Artwork/00001/a{id}.jpg"));
+                byHash[hash] = id;
+            }
+            byTrack[p.Track.Path] = id;
+        }
+        return new ArtworkSet(rows, byTrack);
+    }
+
+    /// <summary>The song's embedded front cover (or its first picture), or null.</summary>
+    public static byte[]? Cover(string path)
+    {
+        try
+        {
+            using var f = TagLib.File.Create(path, TagLib.ReadStyle.None);
+            var pictures = f.Tag.Pictures;
+            if (pictures is not { Length: > 0 }) return null;
+            var picture = pictures.FirstOrDefault(p => p.Type == TagLib.PictureType.FrontCover) ?? pictures[0];
+            return picture.Data?.Data is { Length: > 0 } data ? data : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagLib.CorruptFileException or TagLib.UnsupportedFormatException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsJpeg(byte[] data) => data.Length > 3 && data[0] == 0xFF && data[1] == 0xD8;
 
     /// <summary>Where each song goes on the drive, and its audio details.</summary>
     public sealed record PlannedTrack(TrackFile Track, string DrivePath, uint SampleRate, uint BitrateKbps, ushort SampleDepth, uint FileSize);
@@ -203,9 +279,12 @@ public static class RekordboxUsbExport
     }
 
     public static byte[] BuildDatabase(IReadOnlyList<PlannedTrack> plan, IReadOnlyList<UsbPlaylist> playlists, DateTime now,
-        IReadOnlyDictionary<string, UsbTrackAnalysis>? analysis = null, PlayerLayout? layout = null)
+        IReadOnlyDictionary<string, UsbTrackAnalysis>? analysis = null, PlayerLayout? layout = null, ArtworkSet? artwork = null)
     {
         var db = new PdbWriter();
+        artwork ??= ArtworkSet.Empty;
+        foreach (var (id, path) in artwork.Rows)
+            db.Add(PdbTable.Artwork, PdbRows.Artwork(id, path));
         var artists = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
         var albums = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
         var genres = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
@@ -283,6 +362,7 @@ public static class RekordboxUsbExport
                 Tempo = analysis?.GetValueOrDefault(p.Track.Path)?.Bpm is { } bpm ? (uint)Math.Round(bpm * 100) : 0,
                 KeyId = Key(analysis?.GetValueOrDefault(p.Track.Path)?.Key),
                 Rating = tags.Rating ?? 0,
+                ArtworkId = artwork.ByTrack.GetValueOrDefault(p.Track.Path),
             };
             trackIds[p.Track.Path] = row.Id;
             db.Add(PdbTable.Tracks, i => PdbRows.Track(row, i));

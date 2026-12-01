@@ -22,6 +22,8 @@ public sealed record PdbTrack
     public uint Tempo { get; init; }
     /// <summary>Stars 0–5.</summary>
     public byte Rating { get; init; }
+    /// <summary>Row in the artwork table (0 = no cover).</summary>
+    public uint ArtworkId { get; init; }
     /// <summary>Path on the USB drive, starting with "/" (for example "/Contents/Blur/Parklife/Parklife.mp3").</summary>
     public required string FilePath { get; init; }
     /// <summary>Path of the analysis file on the drive (for example "/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.DAT"), or empty.</summary>
@@ -82,7 +84,7 @@ public static class PdbRows
         U32(s, 20, t.Id);                     // unknown id; unique per track
         U16(s, 24, TrackUnknown3);
         U16(s, 26, TrackUnknown4);
-        U32(s, 28, 0);                        // artwork_id
+        U32(s, 28, t.ArtworkId);              // artwork_id
         U32(s, 32, t.KeyId);
         U32(s, 36, 0);                        // original_artist_id
         U32(s, 40, 0);                        // label_id
@@ -126,6 +128,9 @@ public static class PdbRows
     /// <summary>Album row: subtype 0x80, index_shift, unknown u32, artist id, id, unknown u32, 0x03, one-byte name offset, name.</summary>
     public static byte[] Album(uint id, string name, uint artistId, int indexInPage) =>
         NamedRow(0x80, indexInPage, [.. U32Bytes(0), .. U32Bytes(artistId), .. U32Bytes(id), .. U32Bytes(0)], name);
+
+    /// <summary>Artwork row: id, then the path of the small cover ("/PIONEER/Artwork/00001/a1.jpg"; the large one adds "_m").</summary>
+    public static byte[] Artwork(uint id, string path) => [.. U32Bytes(id), .. DeviceSqlString.Encode(path)];
 
     /// <summary>Genre (and label) row: id, name.</summary>
     public static byte[] IdName(uint id, string name) => [.. U32Bytes(id), .. DeviceSqlString.Encode(name)];

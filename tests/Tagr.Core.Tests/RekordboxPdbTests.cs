@@ -118,6 +118,21 @@ public class RekordboxPdbTests
     }
 
     [Fact]
+    public void Artwork_rows_and_track_artwork_ids_are_written()
+    {
+        var tracks = new[] { Song(1), Song(2), Song(3, "Beyoncé", "Dangerously in Love") };
+        var plan = tracks.Select(t => new RekordboxUsbExport.PlannedTrack(t, "/Contents/" + Path.GetFileName(t.Path), 44100, 320, 16, 1000)).ToList();
+        var art = new RekordboxUsbExport.ArtworkSet(
+            [(1u, "/PIONEER/Artwork/00001/a1.jpg"), (2u, "/PIONEER/Artwork/00001/a2.jpg")],
+            new Dictionary<string, uint> { [tracks[0].Path] = 1, [tracks[1].Path] = 1, [tracks[2].Path] = 2 });
+        var r = new PdbReader(RekordboxUsbExport.BuildDatabase(plan, [new UsbPlaylist("P", tracks)], new DateTime(2026, 11, 29), artwork: art));
+
+        var rows = r.Rows(13).Select(row => (Id: r.U32(row, 0), Path: DeviceSqlString.Decode(r.Data, (int)row + 4))).ToList();
+        Assert.Equal([(1u, "/PIONEER/Artwork/00001/a1.jpg"), (2u, "/PIONEER/Artwork/00001/a2.jpg")], rows);
+        Assert.Equal([1u, 1u, 2u], r.Rows(0).Select(row => r.U32(row, 28)));
+    }
+
+    [Fact]
     public void Large_tables_span_several_pages_and_every_row_is_found()
     {
         var tracks = Enumerable.Range(1, 600).Select(i => Song(i, $"Artist {i % 50}", $"Album {i % 80}")).ToList();

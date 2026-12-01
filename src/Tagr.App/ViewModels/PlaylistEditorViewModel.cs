@@ -260,7 +260,7 @@ public abstract class PlaylistEditorViewModel : ObservableObject
             var progress = new Progress<(int Done, int Total, string Step)>(p =>
                 StatusText = p.Done < p.Total ? $"{p.Step} {p.Done:N0} of {p.Total:N0}" : p.Step);
             var result = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExportAsync(
-                driveRoot, [playlist], progress, Cts.Token, App.Analysis, App.Settings.MaxParallelism, PlayerLayoutSettings.Current(), BeatGrids.ShiftsForExport(), BeatGrids.EditsForExport()));
+                driveRoot, [playlist], progress, Cts.Token, App.Analysis, App.Settings.MaxParallelism, PlayerLayoutSettings.Current(), BeatGrids.ShiftsForExport(), BeatGrids.EditsForExport(), ArtworkResizer.Resize));
             StatusText = $"Exported {result.Tracks:N0} songs to {driveRoot}";
         }
         catch (OperationCanceledException)
