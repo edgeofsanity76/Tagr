@@ -28,7 +28,7 @@ public sealed partial class CursorGrid : Grid
     }
 }
 
-/// <summary>Songs waiting to be opened in the Beat grid page (from right-click › Edit grid anywhere).</summary>
+/// <summary>Songs waiting to be opened in the Beat grid page (from right-click › Beat grid anywhere).</summary>
 public static class BeatGridQueue
 {
     private static readonly List<TrackFile> Pending = [];

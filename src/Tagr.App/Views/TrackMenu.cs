@@ -92,7 +92,7 @@ internal static class TrackMenu
         menu.Items.Add(Item("Edit tags…", "", async () => await EditAsync(root, tracks)));
         menu.Items.Add(Item("Analyze", "", () => App.AnalysisService.Reanalyse(tracks.Select(t => t.Path).ToList())));
         menu.Items.Add(Item("Write BPM", "", async () => await App.Review.WriteBpmAsync(tracks)));
-        var grid = Item(tracks.Count > 1 ? $"Edit grids ({tracks.Count})" : "Edit grid", "", () => BeatGridQueue.Edit(tracks));
+        var grid = Item(tracks.Count > 1 ? $"Beat grid ({tracks.Count})" : "Beat grid", "", () => BeatGridQueue.Edit(tracks));
         ToolTipService.SetToolTip(grid, "Open in the Beat grid tab to line the grid up with the beat (used for Rekordbox USB exports)");
         menu.Items.Add(grid);
         menu.Items.Add(Item("Show in Explorer", "", () =>

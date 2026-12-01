@@ -92,7 +92,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- The songs sent here (right-click › Edit grid) -->
+            <!-- The songs sent here (right-click › Beat grid) -->
             <Border Style="{StaticResource CardStyle}" Padding="8">
                 <Grid RowSpacing="8">
                     <Grid.RowDefinitions>
@@ -116,7 +116,7 @@
                     </Grid>
                     <ListView x:Name="SongList" Grid.Row="1" SelectionMode="Extended" SelectionChanged="SongList_SelectionChanged" />
                     <TextBlock x:Name="EmptyText" Grid.Row="1" Opacity="0.6" TextWrapping="Wrap" Margin="4,8"
-                               Text="Right-click songs anywhere in Tagr and choose Edit grid to bring them here." />
+                               Text="Right-click songs anywhere in Tagr and choose Beat grid to bring them here." />
                     <DropDownButton Grid.Row="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                     ToolTipService.ToolTip="Change the grids of all the songs selected in the list (Ctrl- or Shift-click to select several)">
                         <StackPanel Orientation="Horizontal" Spacing="8">
