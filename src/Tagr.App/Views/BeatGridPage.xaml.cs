@@ -289,9 +289,14 @@ public sealed partial class BeatGridPage : Page
         _view = _viewShown = ClampView(_first - 1, _pps);
         _bufPps = 0;
         LoadingText.Visibility = Visibility.Collapsed;
+        var length = TimeSpan.FromSeconds(_duration);
+        var detectedText = _detected is null ? "no clear beat found" : $"detected {_detected.Bpm:0.00} BPM" + (_detected.IsConfident ? "" : " (estimated)");
+        SongInfo.Text = string.Join(" · ", new[] { $"{(int)length.TotalMinutes}:{length.Seconds:00}", analysis.Key?.Name, detectedText }.Where(x => !string.IsNullOrEmpty(x)))
+                        + (BeatGrids.Edit(track.Path) is not null ? " · grid set by hand" : "");
         ShowBpm();
         RenderOverview();
         Render();
+        ShowPosition();
     }
 
     private void SongList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -478,6 +483,84 @@ public sealed partial class BeatGridPage : Page
             if (used > 2000) break;
         }
         for (var i = used; i < _lines.Count; i++) _lines[i].Visibility = Visibility.Collapsed;
+        PlaceBarNumbers(period, from, to);
+        PlaceRuler(from, to);
+    }
+
+    private readonly List<TextBlock> _barLabels = [];
+    private readonly List<(TextBlock Label, Rectangle Tick)> _rulerMarks = [];
+
+    /// <summary>Bar numbers above the red lines (bar 1 is the first bar that starts in the song), thinned out when crowded.</summary>
+    private void PlaceBarNumbers(double period, double from, double to)
+    {
+        var bar = 4 * period;
+        var b0 = _firstShown - Math.Floor(_firstShown / bar) * bar; // the first bar start in the song
+        var every = 1;
+        while (every * bar * _ppsShown < 30) every *= 2;
+        var n = (int)Math.Ceiling((from - b0) / bar);
+        n = (int)Math.Ceiling(n / (double)every) * every;
+        var used = 0;
+        for (; ; n += every)
+        {
+            var t = b0 + n * bar;
+            if (t > to || used > 500) break;
+            if (used == _barLabels.Count)
+            {
+                var label = new TextBlock { FontSize = 11, Foreground = BarBrush, IsHitTestVisible = false };
+                _barLabels.Add(label);
+                BarNumbers.Children.Add(label);
+            }
+            var tb = _barLabels[used++];
+            tb.Visibility = Visibility.Visible;
+            tb.Text = (n + 1).ToString();
+            Canvas.SetLeft(tb, (t - _viewShown) * _ppsShown + 3);
+            Canvas.SetTop(tb, 3);
+        }
+        for (var i = used; i < _barLabels.Count; i++) _barLabels[i].Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>A time ruler under the waveform, with a sensible step for the zoom.</summary>
+    private void PlaceRuler(double from, double to)
+    {
+        double[] steps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120];
+        var step = steps.FirstOrDefault(x => x * _ppsShown >= 70, 120);
+        var used = 0;
+        for (var t = Math.Ceiling(from / step) * step; t <= to && used < 300; t += step)
+        {
+            if (used == _rulerMarks.Count)
+            {
+                var label = new TextBlock { FontSize = 11, Opacity = 0.6, IsHitTestVisible = false };
+                var tick = new Rectangle { Width = 1, Height = 5, Fill = BeatBrush, Opacity = 0.6, IsHitTestVisible = false };
+                _rulerMarks.Add((label, tick));
+                Ruler.Children.Add(label);
+                Ruler.Children.Add(tick);
+            }
+            var (tb, mark) = _rulerMarks[used++];
+            tb.Visibility = mark.Visibility = Visibility.Visible;
+            var time = TimeSpan.FromSeconds(t);
+            tb.Text = step < 1 ? $"{(int)time.TotalMinutes}:{time.Seconds:00}.{time.Milliseconds / 100}" : $"{(int)time.TotalMinutes}:{time.Seconds:00}";
+            var x = (t - _viewShown) * _ppsShown;
+            Canvas.SetLeft(mark, x);
+            Canvas.SetLeft(tb, x + 3);
+            Canvas.SetTop(tb, 3);
+        }
+        for (var i = used; i < _rulerMarks.Count; i++) _rulerMarks[i].Label.Visibility = _rulerMarks[i].Tick.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>The playhead's bar, beat in the bar and time, under the toolbar.</summary>
+    private void ShowPosition()
+    {
+        var t = PlayerToAnalysis(_player.PlaybackSession.Position.TotalSeconds);
+        var time = TimeSpan.FromSeconds(Math.Max(0, t));
+        TimeText.Text = $"{(int)time.TotalMinutes}:{time.Seconds:00}.{time.Milliseconds / 10:00}";
+        if (_analysis is null || _bpm <= 0) return;
+        var k = (int)Math.Floor((t - _first) / Period + 1e-6);
+        var beat = ((k % 4) + 4) % 4;
+        var bar = 4 * Period;
+        var b0 = _first - Math.Floor(_first / bar) * bar;
+        BarText.Text = $"Bar {Math.Max(0, (int)Math.Floor((t - b0) / bar + 1e-6) + 1)}";
+        for (var i = 0; i < BeatDots.Children.Count; i++)
+            ((Microsoft.UI.Xaml.Shapes.Ellipse)BeatDots.Children[i]).Opacity = i == beat ? 1 : 0.35;
     }
 
     private static readonly SolidColorBrush BarBrush = new(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x45, 0x45));
@@ -510,6 +593,9 @@ public sealed partial class BeatGridPage : Page
         var t = PlayerToAnalysis(_player.PlaybackSession.Position.TotalSeconds);
         Playhead.Height = WaveArea.ActualHeight;
         Canvas.SetLeft(Playhead, (t - _viewShown) * _ppsShown - 1);
+        if (_analysis is null) return;
+        OverviewPlayhead.Height = Overview.ActualHeight;
+        Canvas.SetLeft(OverviewPlayhead, Math.Clamp(t / _duration, 0, 1) * Overview.ActualWidth - 1);
     }
 
     /// <summary>The grid target changed: glide to it, and redraw the overview's bar marks.</summary>
@@ -523,6 +609,8 @@ public sealed partial class BeatGridPage : Page
     {
         // The waveform is drawn wider than the view: keep it inside the card.
         WaveArea.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+        BarNumbers.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, 20) };
+        Ruler.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, 20) };
         if (_analysis is null) return;
         _pps = _ppsShown = Math.Max(_pps, MinPps);
         _view = _viewShown = ClampView(_view, _pps);
@@ -559,6 +647,7 @@ public sealed partial class BeatGridPage : Page
         }
         _lastPosition = pos;
         MovePlayhead();
+        ShowPosition();
     }
 
     private void Play_Click(object sender, RoutedEventArgs e) => TogglePlay();
@@ -635,6 +724,24 @@ public sealed partial class BeatGridPage : Page
         }
         Animate();
         e.Handled = true;
+    }
+
+    /// <summary>Zoom in or out around the middle of the view, or show the whole song.</summary>
+    private void Zoom_Click(object sender, RoutedEventArgs e)
+    {
+        if (_analysis is null) return;
+        var tag = (string)((FrameworkElement)sender).Tag;
+        _zoomAnchorX = AreaWidth / 2;
+        _zoomAnchorTime = _viewShown + _zoomAnchorX / _ppsShown;
+        _pps = tag switch
+        {
+            "in" => Math.Min(MaxPxPerSecond, _pps * 1.6),
+            "out" => Math.Max(MinPps, _pps / 1.6),
+            _ => MinPps,
+        };
+        _view = ClampView(_zoomAnchorTime - _zoomAnchorX / _pps, _pps);
+        _zooming = true;
+        Animate();
     }
 
     private void Wave_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -721,7 +828,11 @@ public sealed partial class BeatGridPage : Page
         if (was == Drag.Line) { RenderOverview(); return; }
         // A click (not a drag) moves the playhead there.
         if (was == Drag.View && Math.Abs(x - _dragX) < 3)
+        {
             _player.PlaybackSession.Position = TimeSpan.FromSeconds(Math.Max(0, _viewShown + x / _ppsShown + AnlzWriter.GridOffsetSeconds));
+            MovePlayhead();
+            ShowPosition();
+        }
     }
 
     private void Wave_PointerExited(object sender, PointerRoutedEventArgs e)
