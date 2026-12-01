@@ -69,8 +69,8 @@ public sealed partial class BeatGridWindow : Window
         if (!many)
         {
             ListColumn.Width = new GridLength(0);
-            ((FrameworkElement)SongList.Parent).Visibility = Visibility.Collapsed;
-            ((FrameworkElement)((FrameworkElement)SongList.Parent).Parent).Visibility = Visibility.Collapsed;
+            ListCard.Visibility = Visibility.Collapsed;
+            Root.ColumnSpacing = 0;
         }
         ExtendsContentIntoTitleBar = false;
         if (File.Exists(AppInfo.IconPath)) AppWindow.SetIcon(AppInfo.IconPath);
@@ -247,15 +247,16 @@ public sealed partial class BeatGridWindow : Window
     private void Redraw()
     {
         if (_analysis is null) return;
-        var width = Math.Max(1, (int)WaveArea.ActualWidth);
-        var height = Math.Max(1, (int)WaveArea.ActualHeight);
+        var scale = Math.Clamp(WaveArea.XamlRoot?.RasterizationScale ?? 1, 1, 2);
+        var width = Math.Max(1, (int)(WaveArea.ActualWidth * scale));
+        var height = Math.Max(1, (int)(WaveArea.ActualHeight * scale));
         var pixels = new byte[width * height * 4];
         var detail = _analysis.ColorDetail;
-        var mid = height / 2;
+        var pxPerSecond = _pxPerSecond * scale;
         for (var x = 0; x < width; x++)
         {
-            var t0 = _viewStart + x / _pxPerSecond;
-            var t1 = _viewStart + (x + 1) / _pxPerSecond;
+            var t0 = _viewStart + x / pxPerSecond;
+            var t1 = _viewStart + (x + 1) / pxPerSecond;
             int f0 = (int)(t0 * Fps), f1 = Math.Max(f0 + 1, (int)(t1 * Fps));
             if (f0 < 0 || f0 >= detail.Length) continue;
             int h = 0, r = 0, g = 0, b = 0, n = 0;
@@ -266,29 +267,29 @@ public sealed partial class BeatGridWindow : Window
                 r += (v >> 13) & 7; g += (v >> 10) & 7; b += (v >> 7) & 7;
             }
             n = Math.Max(1, n);
-            var half = (int)(Math.Sqrt(Math.Min(1, h / (double)_top)) * (height / 2 - 4));
-            var (cr, cg, cb) = WaveformRenderer.Colour(r / (double)n, g / (double)n, b / (double)n);
-            byte rr = (byte)cr, gg = (byte)cg, bb = (byte)cb;
-            for (var y = mid - half; y <= mid + half; y++) Put(pixels, width, x, y, bb, gg, rr);
+            WaveformRenderer.PaintColumn(pixels, width, height, x,
+                new WaveformRenderer.Column(Math.Min(1, h / (double)_top), r / (double)n, g / (double)n, b / (double)n), margin: 0.08);
         }
         // The grid: white beats, red bar starts, faint half-beats when zoomed in.
         var first = _first - Math.Ceiling((_first - _viewStart) / Period) * Period;
         var index = (int)Math.Round((first - _first) / Period);
-        for (var t = first; t < _viewStart + width / _pxPerSecond; t += Period, index++)
+        var line = (int)Math.Round(scale);
+        var tickLength = (int)(14 * scale);
+        for (var t = first; t < _viewStart + width / pxPerSecond; t += Period, index++)
         {
-            var x = (int)Math.Round((t - _viewStart) * _pxPerSecond);
+            var x = (int)Math.Round((t - _viewStart) * pxPerSecond);
             if (x < 0 || x >= width) continue;
             var bar = ((index % 4) + 4) % 4 == 0;
             for (var y = 0; y < height; y++)
             {
                 if (bar)
                 {
-                    // Bar starts: a clear red line, two pixels wide.
-                    Put(pixels, width, x, y, 0x40, 0x40, 0xFF);
-                    if (x + 1 < width) Put(pixels, width, x + 1, y, 0x40, 0x40, 0xFF);
+                    // Bar starts: a clear red line, two (screen-sized) pixels wide.
+                    for (var dx = 0; dx < 2 * line && x + dx < width; dx++) Put(pixels, width, x + dx, y, 0x40, 0x40, 0xFF);
                 }
-                else if (y < 14 || y >= height - 14 || y % 4 == 0)
-                    Put(pixels, width, x, y, 0xE0, 0xE0, 0xE0); // beats: ticks top and bottom, dotted between
+                else if (y < tickLength || y >= height - tickLength || y / line % 4 == 0)
+                    for (var dx = 0; dx < line && x + dx < width; dx++)
+                        WaveformRenderer.Blend(pixels, width, x + dx, y, (0xF0, 0xF0, 0xF0), 0.8); // beats: ticks top and bottom, dotted between
             }
         }
         var bitmap = new WriteableBitmap(width, height);

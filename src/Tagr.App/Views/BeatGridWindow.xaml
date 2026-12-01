@@ -12,7 +12,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- The songs being edited (when several were selected) -->
-        <Border Style="{StaticResource CardStyle}" Padding="8">
+        <Border x:Name="ListCard" Style="{StaticResource CardStyle}" Padding="8">
             <Grid RowSpacing="8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />

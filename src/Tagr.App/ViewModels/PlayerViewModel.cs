@@ -67,7 +67,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         {
             // The preview has 400 columns; a wider image gives the beat ticks room.
             Waveform = a.Overview.Length > 0
-                ? WaveformRenderer.Draw(a.Overview, 1600, 48, BeatGrids.Ticks(a, item.Path).Where(t => t.Bar).Select(t => t.Fraction).ToList())
+                ? WaveformRenderer.Draw(a.Overview, 1600, 44, BeatGrids.Ticks(a, item.Path).Where(t => t.Bar).Select(t => t.Fraction).ToList())
                 : AnalysedRow.Draw(a.Preview, 1600, 48);
             IsAnalyzing = false;
             return;
@@ -108,7 +108,10 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public bool HasQueue => Current is not null;
     public string Title => Current?.Title ?? "";
     public string Artist => Current?.Artist ?? "";
-    public string QueueText => _queue.Count > 1 ? $"{_index + 1} of {_queue.Count}" : "";
+    /// <summary>"3 of 12" when playing a playlist; empty when playing from the library.</summary>
+    public string QueueText => _isPlaylist && _queue.Count > 1 ? $"{_index + 1} of {_queue.Count}" : "";
+
+    private bool _isPlaylist;
     public bool CanGoNext => _index + 1 < _queue.Count;
 
     public bool IsPlaying
@@ -162,10 +165,12 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public bool HasError => _error.Length > 0;
 
     /// <summary>Plays <paramref name="queue"/> starting at <paramref name="start"/>, then carries on through the rest.</summary>
-    public void Play(IReadOnlyList<PlayerItem> queue, int start = 0)
+    /// <param name="isPlaylist">Show the position in the queue ("3 of 12"); not for songs played from the library.</param>
+    public void Play(IReadOnlyList<PlayerItem> queue, int start = 0, bool isPlaylist = false)
     {
         if (queue.Count == 0) return;
         _queue = queue;
+        _isPlaylist = isPlaylist;
         _index = Math.Clamp(start, 0, queue.Count - 1);
         Error = "";
         Load();

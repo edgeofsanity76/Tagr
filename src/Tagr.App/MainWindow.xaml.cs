@@ -18,6 +18,8 @@ public sealed partial class MainWindow : Window
         if (File.Exists(AppInfo.IconPath)) AppWindow.SetIcon(AppInfo.IconPath);
 
         Nav.SelectedItem = LibraryItem;
+        // Waveforms are drawn for the screen's pixel density.
+        ((FrameworkElement)Content).Loaded += (_, _) => ViewModels.WaveformRenderer.Scale = Content.XamlRoot?.RasterizationScale ?? 1;
 
         // Load the saved library folders once the window has drawn itself, so the window never sits empty while the
         // scan starts (or while a debugger stops on an exception inside the scan).
@@ -27,9 +29,11 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Hides the splash as soon as there is something to show: songs found, or the scan done (or no folders).</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _splashTimer; // kept in a field so it isn't collected while running
+
     private void WatchSplash()
     {
-        var timer = DispatcherQueue.CreateTimer();
+        var timer = _splashTimer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(100);
         var started = false;
         timer.Tick += (_, _) =>
@@ -43,7 +47,8 @@ public sealed partial class MainWindow : Window
             var hide = DispatcherQueue.CreateTimer();
             hide.Interval = TimeSpan.FromMilliseconds(400);
             hide.IsRepeating = false;
-            hide.Tick += (_, _) => Splash.Visibility = Visibility.Collapsed;
+            hide.Tick += (_, _) => { Splash.Visibility = Visibility.Collapsed; _splashTimer = null; };
+            _splashTimer = hide;
             hide.Start();
         };
         timer.Start();
@@ -66,6 +71,24 @@ public sealed partial class MainWindow : Window
     private void Waveform_PointerMoved(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
         if (_seeking) Seek(sender, e);
+        ShowHover((FrameworkElement)sender, e.GetCurrentPoint((UIElement)sender).Position.X);
+    }
+
+    private void Waveform_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) =>
+        HoverLayer.Visibility = Visibility.Collapsed;
+
+    /// <summary>A line and the time under the mouse.</summary>
+    private void ShowHover(FrameworkElement area, double x)
+    {
+        if (area.ActualWidth <= 0 || Player.Duration <= 0) return;
+        x = Math.Clamp(x, 0, area.ActualWidth);
+        var t = TimeSpan.FromSeconds(x / area.ActualWidth * Player.Duration);
+        HoverText.Text = t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
+        HoverLayer.Visibility = Visibility.Visible;
+        HoverLine.Height = area.ActualHeight;
+        Canvas.SetLeft(HoverLine, x);
+        HoverBadge.UpdateLayout();
+        Canvas.SetLeft(HoverBadge, Math.Clamp(x - HoverBadge.ActualWidth / 2, 0, Math.Max(0, area.ActualWidth - HoverBadge.ActualWidth)));
     }
 
     private void Waveform_PointerReleased(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)

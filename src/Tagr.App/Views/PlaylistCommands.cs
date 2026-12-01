@@ -12,7 +12,7 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
     public void PlayFrom(int start)
     {
         if (start < 0 || vm.Rows.Count == 0) return;
-        App.Player.Play(vm.Rows.Select(r => PlayerItem.From(r.Track.Track)).ToList(), start);
+        App.Player.Play(vm.Rows.Select(r => PlayerItem.From(r.Track.Track)).ToList(), start, isPlaylist: true);
     }
 
     /// <summary>Fills the Open menu: files, then each saved playlist with Open / Add / Play / Rename / Delete.</summary>
@@ -205,7 +205,7 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
             await ConfirmAsync("Nothing to play", "None of the songs were found.", null);
             return;
         }
-        App.Player.Play(items);
+        App.Player.Play(items, isPlaylist: true);
     }
 
     public async Task<bool> ConfirmAsync(string title, string text, string? confirm)
