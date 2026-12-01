@@ -57,7 +57,10 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock x:Name="MultiTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+                <StackPanel Spacing="2">
+                    <TextBlock x:Name="MultiTitle" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="MultiSize" Opacity="0.75" TextWrapping="Wrap" />
+                </StackPanel>
                 <TextBlock Grid.Row="1" Opacity="0.7" TextWrapping="Wrap"
                            Text="Right-click the selection to export these playlists together: one Rekordbox USB export (songs shared between playlists are copied once), a folder for each, M3U files or one Rekordbox XML." />
                 <ListView x:Name="MultiList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" />

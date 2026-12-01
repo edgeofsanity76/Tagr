@@ -60,6 +60,8 @@ public sealed partial class ManualPlaylistsPage : Page
     }
 
     /// <summary>Several playlists selected: show what's selected instead of one playlist's songs.</summary>
+    private int _summaryVersion;
+
     private void SavedList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var selected = SavedList.SelectedItems.OfType<SavedPlaylistItem>().Select(i => i.Playlist).ToList();
@@ -68,21 +70,64 @@ public sealed partial class ManualPlaylistsPage : Page
         PlaylistPane.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
         // Rename and Delete work on one playlist.
         RenameButton.Visibility = DeleteButton.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
+        var version = ++_summaryVersion;
         if (!many) return;
         var songs = selected.Sum(p => p.Songs);
         var length = TimeSpan.FromTicks(selected.Sum(p => p.Length.Ticks));
-        MultiTitle.Text = $"{selected.Count} playlists · {songs:N0} tracks · {(int)length.TotalHours}h {length.Minutes:00}m";
+        var heading = $"{selected.Count} playlists · {songs:N0} tracks · {(int)length.TotalHours}h {length.Minutes:00}m";
+        MultiTitle.Text = heading;
+        MultiSize.Text = "Working out the size…";
         MultiList.Items.Clear();
+        var sizeLines = new List<TextBlock>();
         foreach (var p in selected)
+        {
+            var size = new TextBlock { Text = p.Summary, Opacity = 0.6 };
+            sizeLines.Add(size);
             MultiList.Items.Add(new StackPanel
             {
                 Padding = new Thickness(0, 4, 0, 4),
                 Children =
                 {
                     new TextBlock { Text = p.Name, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
-                    new TextBlock { Text = p.Summary, Opacity = 0.6 },
+                    size,
                 },
             });
+        }
+        _ = ShowSizesAsync(selected, sizeLines, heading, version);
+    }
+
+    /// <summary>
+    /// Adds the file sizes: each playlist's, the total of the songs (a song in several playlists counts once), and
+    /// roughly what a USB export needs with waveforms and covers.
+    /// </summary>
+    private async Task ShowSizesAsync(IReadOnlyList<Tagr.Core.Playlists.SavedPlaylist> selected, IReadOnlyList<TextBlock> lines, string heading, int version)
+    {
+        var (each, total, onStick) = await Task.Run(() =>
+        {
+            var perPlaylist = new List<long>();
+            var unique = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in selected)
+            {
+                IReadOnlyList<string> paths;
+                try { paths = Tagr.Core.Playlists.PlaylistReader.ReadM3u(p.Path); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { paths = []; }
+                long sum = 0;
+                foreach (var path in paths)
+                {
+                    if (!unique.TryGetValue(path, out var bytes)) unique[path] = bytes = Tagr.Core.Rekordbox.UsbSize.FileBytes(path);
+                    sum += bytes;
+                }
+                perPlaylist.Add(sum);
+            }
+            var library = App.Library.AllTracks.GroupBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            var stick = unique.Sum(kv => kv.Value + Tagr.Core.Rekordbox.UsbSize.Overhead(library.GetValueOrDefault(kv.Key)?.Duration ?? TimeSpan.FromMinutes(3.5)));
+            return (perPlaylist, unique.Values.Sum(), stick);
+        });
+        if (version != _summaryVersion) return; // the selection changed meanwhile
+        MultiTitle.Text = $"{heading} · {Tagr.Core.Rekordbox.UsbSize.Format(total)}";
+        MultiSize.Text = $"About {Tagr.Core.Rekordbox.UsbSize.Format(onStick)} on a USB stick with waveforms and covers (songs in more than one playlist are copied once).";
+        for (var i = 0; i < lines.Count && i < each.Count; i++)
+            lines[i].Text = $"{selected[i].Summary} · {Tagr.Core.Rekordbox.UsbSize.Format(each[i])}";
     }
 
     /// <summary>Right-click: the export menu for the selection (right-clicking an unselected playlist selects just it).</summary>
