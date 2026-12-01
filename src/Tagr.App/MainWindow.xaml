@@ -54,7 +54,8 @@
         </NavigationView>
 
         <!-- Status bar: analysis and lookup progress, whichever page is open -->
-        <Border Grid.Row="3" Padding="16,4,16,6" MinHeight="30"
+        <!-- Status bar: one line, fixed height and fixed columns, so nothing moves or wraps as the text changes. -->
+        <Border Grid.Row="3" Padding="12,0,16,0" Height="30"
                 Background="{ThemeResource StatusBarBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
             <Grid ColumnSpacing="24">
@@ -62,22 +63,40 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <ProgressBar Width="140" VerticalAlignment="Center" Value="{x:Bind Analysis.Progress, Mode=OneWay}" Visibility="{x:Bind Analysis.IsRunning, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind Analysis.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
-                    <TextBlock Text="{x:Bind Analysis.CurrentSong, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" VerticalAlignment="Center"
-                               MaxWidth="320" TextTrimming="CharacterEllipsis" />
+                <!-- Analysis: Stop/Resume, progress, counter, current song, ratings -->
+                <Grid ColumnSpacing="10" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="190" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <HyperlinkButton Content="Stop" Padding="4,0" Click="StopAnalysis_Click" Visibility="{x:Bind Analysis.IsRunning, Mode=OneWay}" ToolTipService.ToolTip="Stop analyzing (Resume carries on later)" />
-                    <TextBlock Text="{x:Bind Ratings.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" VerticalAlignment="Center" />
                     <HyperlinkButton Content="Resume" Padding="4,0" Click="ResumeAnalysis_Click" Visibility="{x:Bind Analysis.CanResume, Mode=OneWay}" ToolTipService.ToolTip="Carry on the stopped analysis" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <ProgressBar Width="140" VerticalAlignment="Center" Value="{x:Bind Review.ProgressValue, Mode=OneWay}" Visibility="{x:Bind Review.IsBusy, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind Review.ProgressText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Visibility="{x:Bind Review.IsLookingUp, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind Review.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" VerticalAlignment="Center"
-                               MaxWidth="480" TextTrimming="CharacterEllipsis" />
-                    <HyperlinkButton Content="Stop" Padding="4,0" Click="StopLookup_Click" Visibility="{x:Bind Review.IsBusy, Mode=OneWay}" ToolTipService.ToolTip="Stop scanning or writing tags" />
-                </StackPanel>
+                    <ProgressBar Grid.Column="1" VerticalAlignment="Center" Value="{x:Bind Analysis.Progress, Mode=OneWay}" Visibility="{x:Bind Analysis.IsRunning, Mode=OneWay}" />
+                    <TextBlock Grid.Column="2" Text="{x:Bind Analysis.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Analysis.StatusText, Mode=OneWay}" />
+                    <TextBlock Grid.Column="3" Text="{x:Bind Analysis.CurrentSong, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" VerticalAlignment="Center"
+                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Analysis.CurrentSong, Mode=OneWay}" />
+                    <TextBlock Grid.Column="4" Text="{x:Bind Ratings.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" VerticalAlignment="Center"
+                               MaxWidth="220" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Ratings.StatusText, Mode=OneWay}" />
+                </Grid>
+                <!-- Lookup and tagging: progress, counter, status, Stop -->
+                <Grid Grid.Column="1" ColumnSpacing="10" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="48" />
+                    </Grid.ColumnDefinitions>
+                    <ProgressBar VerticalAlignment="Center" Value="{x:Bind Review.ProgressValue, Mode=OneWay}" Visibility="{x:Bind Review.IsBusy, Mode=OneWay}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Review.ProgressText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Visibility="{x:Bind Review.IsLookingUp, Mode=OneWay}"
+                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Review.ProgressText, Mode=OneWay}" />
+                    <TextBlock Grid.Column="2" Text="{x:Bind Review.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" VerticalAlignment="Center" HorizontalAlignment="Right"
+                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Review.StatusText, Mode=OneWay}" />
+                    <HyperlinkButton Grid.Column="3" Content="Stop" Padding="4,0" Click="StopLookup_Click" Visibility="{x:Bind Review.IsBusy, Mode=OneWay}" ToolTipService.ToolTip="Stop scanning or writing tags" />
+                </Grid>
             </Grid>
         </Border>
 
