@@ -8,19 +8,52 @@ namespace Tagr.App.ViewModels;
 /// Changes are saved straight away.
 /// </summary>
 /// <summary>A saved playlist as shown in the list (an app-side type, so the XAML compiler can bind to it).</summary>
-public sealed class SavedPlaylistItem(SavedPlaylist playlist)
+public sealed class SavedPlaylistItem(SavedPlaylist playlist) : ObservableObject
 {
+    private double _progress;
+    private string _progressText = "";
+    private bool _exporting;
+
     public SavedPlaylist Playlist { get; } = playlist;
+    public string Name => Playlist.Name;
+    public string Summary => Playlist.Summary;
     public string Label => Playlist.Name + Environment.NewLine + Playlist.Summary;
     public override string ToString() => Label;
+
+    /// <summary>How far its export has got (0–100), while one runs.</summary>
+    public double Progress { get => _progress; set => SetProperty(ref _progress, value); }
+
+    /// <summary>"Copying 40%", "Exported", "Didn't finish"… Empty when there's nothing to say.</summary>
+    public string ProgressText { get => _progressText; set { if (SetProperty(ref _progressText, value)) OnPropertyChanged(nameof(HasProgressText)); } }
+
+    public bool IsExporting { get => _exporting; set => SetProperty(ref _exporting, value); }
+
+    public bool HasProgressText => _progressText.Length > 0;
 }
 
 public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
 {
+    /// <summary>Export progress by playlist name, kept while the list is rebuilt.</summary>
+    private readonly Dictionary<string, (double Progress, string Text, bool Running)> _exportStates = new(StringComparer.OrdinalIgnoreCase);
+
+    protected override void OnPlaylistProgress(string name, double progress, string text, bool running)
+    {
+        _exportStates[name] = (progress, text, running);
+        if (Items.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase)) is { } item) Apply(item);
+    }
+
+    private void Apply(SavedPlaylistItem item)
+    {
+        if (!_exportStates.TryGetValue(item.Name, out var s)) return;
+        item.Progress = s.Progress;
+        item.ProgressText = s.Text;
+        item.IsExporting = s.Running;
+    }
+
     private List<SavedPlaylistItem>? _items;
 
     /// <summary>The saved playlists for the list on the left.</summary>
-    public IReadOnlyList<SavedPlaylistItem> Items => _items ??= SavedPlaylists.Select(p => new SavedPlaylistItem(p)).ToList();
+    public IReadOnlyList<SavedPlaylistItem> Items => _items ??= SavedPlaylists.Select(p => { var i = new SavedPlaylistItem(p); Apply(i); return i; }).ToList();
 
     /// <summary>The list's selection.</summary>
     public SavedPlaylistItem? SelectedItem

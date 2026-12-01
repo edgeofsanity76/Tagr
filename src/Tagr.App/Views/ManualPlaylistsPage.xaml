@@ -42,9 +42,20 @@
                 </StackPanel>
                 <ListView Grid.Row="1" x:Name="SavedList" SelectionMode="Extended"
                           ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
-                          SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}" DisplayMemberPath="Label"
+                          SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}"
                           SelectionChanged="SavedList_SelectionChanged" RightTapped="SavedList_RightTapped"
                           ToolTipService.ToolTip="Ctrl- or Shift-click to select several playlists; right-click to export them">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SavedPlaylistItem">
+                            <StackPanel Padding="0,4,0,6" Spacing="1">
+                                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock Text="{x:Bind Summary}" Opacity="0.6" Style="{StaticResource CaptionTextBlockStyle}" />
+                                <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" Margin="0,4,8,0" Visibility="{x:Bind IsExporting, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind ProgressText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                           Visibility="{x:Bind HasProgressText, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
                 </ListView>
             </Grid>
         </Border>

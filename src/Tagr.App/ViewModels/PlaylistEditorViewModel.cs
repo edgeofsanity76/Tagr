@@ -226,6 +226,8 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     }
 
     /// <summary>The playlist being edited, for the export commands.</summary>
+    private Tagr.Core.Rekordbox.UsbExportResult? LastUsbResult { get; set; }
+
     public IReadOnlyList<ExportPlaylist> CurrentForExport() => [new(SafeName, Rows.Select(r => r.Track).ToList())];
 
     /// <summary>Saved playlists with their songs (library songs where known), for exporting several at once.</summary>
@@ -292,11 +294,45 @@ public abstract class PlaylistEditorViewModel : ObservableObject
                 p.Tracks.Select(r => r.Track).Where(t => skip is null || !skip.Contains(t.Path)).ToList())).ToList();
             var progress = new Progress<(int Done, int Total, string Step)>(p =>
                 StatusText = p.Done < p.Total ? $"{p.Step} {p.Done:N0} of {p.Total:N0}" : p.Step);
-            var result = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExportAsync(
-                driveRoot, usb, progress, Cts.Token, App.Analysis, App.Settings.MaxParallelism, PlayerLayoutSettings.Current(),
-                BeatGrids.ShiftsForExport(), BeatGrids.EditsForExport(), ArtworkResizer.Resize, options));
+
+            // Each playlist's progress: its songs copied, then analysed (a song shared by playlists counts for each).
+            var byPath = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < usb.Count; i++)
+                foreach (var t in usb[i].Tracks.DistinctBy(t => t.Path, StringComparer.OrdinalIgnoreCase))
+                    (byPath.TryGetValue(t.Path, out var l) ? l : byPath[t.Path] = []).Add(i);
+            var sizes = usb.Select(p => Math.Max(1, p.Tracks.Select(t => t.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count())).ToArray();
+            var copiedCount = new int[usb.Count];
+            var analysedCount = new int[usb.Count];
+            var seen = new HashSet<(string, bool)>();
+            foreach (var p in usb) OnPlaylistProgress(p.Name, 0, "Waiting…", true);
+            var trackProgress = new Progress<Tagr.Core.Rekordbox.UsbTrackStep>(step =>
+            {
+                if (!seen.Add((step.Path.ToLowerInvariant(), step.Analysed)) || !byPath.TryGetValue(step.Path, out var lists)) return;
+                foreach (var i in lists)
+                {
+                    if (step.Analysed) analysedCount[i]++; else copiedCount[i]++;
+                    var fraction = (copiedCount[i] + analysedCount[i]) / (2.0 * sizes[i]);
+                    var text = copiedCount[i] < sizes[i] ? $"Copying {copiedCount[i]} of {sizes[i]}" : analysedCount[i] < sizes[i] ? $"Analysing {analysedCount[i]} of {sizes[i]}" : "Ready, writing playlists…";
+                    OnPlaylistProgress(usb[i].Name, Math.Min(99, fraction * 100), text, true);
+                }
+            });
+            bool finished = false;
+            try
+            {
+                var result = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExportAsync(
+                    driveRoot, usb, progress, Cts.Token, App.Analysis, App.Settings.MaxParallelism, PlayerLayoutSettings.Current(),
+                    BeatGrids.ShiftsForExport(), BeatGrids.EditsForExport(), ArtworkResizer.Resize, options, trackProgress));
+                finished = true;
+                foreach (var p in usb) OnPlaylistProgress(p.Name, 100, $"✓ Exported to {driveRoot.TrimEnd('\\')}", false);
+                LastUsbResult = result;
+            }
+            finally
+            {
+                if (!finished) foreach (var p in usb) OnPlaylistProgress(p.Name, 0, "Export didn't finish", false);
+            }
+            var result2 = LastUsbResult!;
             var added = options.Mode == Tagr.Core.Rekordbox.UsbExportMode.Append ? "Added" : "Exported";
-            StatusText = $"{added} {usb.Count:N0} playlist{(usb.Count == 1 ? "" : "s")} ({result.Tracks:N0} songs, {result.Copied:N0} copied) to {driveRoot}";
+            StatusText = $"{added} {usb.Count:N0} playlist{(usb.Count == 1 ? "" : "s")} ({result2.Tracks:N0} songs, {result2.Copied:N0} copied) to {driveRoot}";
             return true;
         }
         catch (OperationCanceledException)
@@ -319,6 +355,9 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     }
 
     protected virtual void OnNameChanged() { }
+
+    /// <summary>A playlist's share of a USB export moved on (shown on the Playlists list).</summary>
+    protected virtual void OnPlaylistProgress(string name, double progress, string text, bool running) { }
 
     protected virtual void OnRowsEdited() { }
 

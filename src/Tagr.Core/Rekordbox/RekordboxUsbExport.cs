@@ -48,6 +48,9 @@ public sealed record UsbExportOptions
     public IReadOnlyDictionary<string, PlaylistConflict>? Conflicts { get; init; }
 }
 
+/// <summary>A song finished a step of the export: copied to the drive (or already there), then analysed.</summary>
+public sealed record UsbTrackStep(string Path, bool Analysed);
+
 /// <summary>What the database needs from a track's analysis.</summary>
 public sealed record UsbTrackAnalysis(string AnalyzePath, double? Bpm, string? Key = null);
 
@@ -68,7 +71,8 @@ public static class RekordboxUsbExport
         IReadOnlyDictionary<string, double>? gridShifts = null,
         IReadOnlyDictionary<string, Audio.TempoResult>? gridEdits = null,
         Func<byte[], int, byte[]?>? resizeArtwork = null,
-        UsbExportOptions? options = null)
+        UsbExportOptions? options = null,
+        IProgress<UsbTrackStep>? trackProgress = null)
     {
         options ??= new UsbExportOptions();
         var tracks = playlists.SelectMany(p => p.Tracks)
@@ -84,6 +88,12 @@ public static class RekordboxUsbExport
         var all = Plan(tracks);
         var reused = existing is null ? new Dictionary<string, PdbExistingTrack>() : MatchExisting(all, existing);
         var plan = all.Where(p => !reused.ContainsKey(p.Track.Path)).ToList();
+        // Songs already in the drive's library are done straight away.
+        foreach (var path in reused.Keys)
+        {
+            trackProgress?.Report(new UsbTrackStep(path, false));
+            trackProgress?.Report(new UsbTrackStep(path, true));
+        }
         var copied = 0;
         for (var i = 0; i < plan.Count; i++)
         {
@@ -92,10 +102,15 @@ public static class RekordboxUsbExport
             var target = Path.Combine(driveRoot, plan[i].DrivePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
             var source = new FileInfo(plan[i].Track.Path);
             var onDrive = new FileInfo(target);
-            if (onDrive.Exists && onDrive.Length == source.Length) continue; // already there from an earlier export
+            if (onDrive.Exists && onDrive.Length == source.Length)
+            {
+                trackProgress?.Report(new UsbTrackStep(plan[i].Track.Path, false));
+                continue;
+            } // already there from an earlier export
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             await CopyAsync(source.FullName, target, cancellationToken).ConfigureAwait(false);
             copied++;
+            trackProgress?.Report(new UsbTrackStep(plan[i].Track.Path, false));
         }
 
         progress?.Report((0, plan.Count, "Writing cover art"));
@@ -139,6 +154,7 @@ public static class RekordboxUsbExport
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     progress?.Report((Interlocked.Increment(ref done), plan.Count, "Analysing beats and waveforms"));
+                    trackProgress?.Report(new UsbTrackStep(p.Track.Path, true));
                     return; // a file that can't be decoded just gets no analysis
                 }
 
@@ -152,6 +168,7 @@ public static class RekordboxUsbExport
                 lock (analysis) analysis[p.Track.Path] = new UsbTrackAnalysis($"{folder}/{name}.DAT", bpm, result.Key?.Name);
                 Interlocked.Increment(ref analysed);
                 if (result.Tempo is not null) Interlocked.Increment(ref withGrid);
+                trackProgress?.Report(new UsbTrackStep(p.Track.Path, true));
                 progress?.Report((Interlocked.Increment(ref done), plan.Count, "Analysing beats and waveforms"));
             }).ConfigureAwait(false);
         }
