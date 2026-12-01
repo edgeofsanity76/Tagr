@@ -28,7 +28,6 @@
             <Grid RowSpacing="8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="4" Padding="4,0,0,0">
@@ -38,33 +37,35 @@
                             <TextBlock Text="New" />
                         </StackPanel>
                     </Button>
-                    <Button Click="Rename_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Rename the selected playlist">Rename</Button>
-                    <Button Click="Delete_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Delete the selected playlist (the songs are kept)">Delete</Button>
+                    <Button x:Name="RenameButton" Click="Rename_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Rename the selected playlist">Rename</Button>
+                    <Button x:Name="DeleteButton" Click="Delete_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Delete the selected playlist (the songs are kept)">Delete</Button>
                 </StackPanel>
-                <DropDownButton Grid.Row="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,0,0,0" ToolTipService.ToolTip="Export the selected playlists (Ctrl- or Shift-click to select several) to a USB drive, a folder, M3U files or one Rekordbox XML">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xEDE1;" FontSize="14" />
-                        <TextBlock Text="Export selected playlists" />
-                    </StackPanel>
-                    <DropDownButton.Flyout>
-                        <MenuFlyout Placement="Bottom">
-                            <MenuFlyoutItem Text="Rekordbox USB…" Click="BulkUsb_Click" />
-                            <MenuFlyoutItem Text="Copy to folder…" Click="BulkFolder_Click" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="M3U files…" Click="BulkM3u_Click" />
-                            <MenuFlyoutItem Text="Rekordbox XML…" Click="BulkXml_Click" />
-                        </MenuFlyout>
-                    </DropDownButton.Flyout>
-                </DropDownButton>
-                <ListView Grid.Row="2" x:Name="SavedList" SelectionMode="Extended"
+                <ListView Grid.Row="1" x:Name="SavedList" SelectionMode="Extended"
                           ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
-                          SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}" DisplayMemberPath="Label">
+                          SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}" DisplayMemberPath="Label"
+                          SelectionChanged="SavedList_SelectionChanged" RightTapped="SavedList_RightTapped"
+                          ToolTipService.ToolTip="Ctrl- or Shift-click to select several playlists; right-click to export them">
                 </ListView>
             </Grid>
         </Border>
 
+        <!-- Several playlists selected: a summary instead of the songs -->
+        <Border x:Name="MultiPanel" Grid.Row="1" Grid.Column="1" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+            <Grid RowSpacing="12" Padding="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="MultiTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+                <TextBlock Grid.Row="1" Opacity="0.7" TextWrapping="Wrap"
+                           Text="Right-click the selection to export these playlists together: one Rekordbox USB export (songs shared between playlists are copied once), a folder for each, M3U files or one Rekordbox XML." />
+                <ListView x:Name="MultiList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" />
+            </Grid>
+        </Border>
+
         <!-- Playlist -->
-        <Grid Grid.Row="1" Grid.Column="1" RowSpacing="12">
+        <Grid x:Name="PlaylistPane" Grid.Row="1" Grid.Column="1" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />

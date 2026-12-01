@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Tagr.App.ViewModels;
 using Tagr.Core.Models;
 
@@ -56,6 +57,65 @@ public sealed partial class ManualPlaylistsPage : Page
         if (ViewModel.CanSave) ViewModel.SaveCurrent();
         var lists = await ViewModel.LoadForExportAsync(saved);
         return lists.Any(l => l.Tracks.Count > 0) ? lists : null;
+    }
+
+    /// <summary>Several playlists selected: show what's selected instead of one playlist's songs.</summary>
+    private void SavedList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var selected = SavedList.SelectedItems.OfType<SavedPlaylistItem>().Select(i => i.Playlist).ToList();
+        var many = selected.Count > 1;
+        MultiPanel.Visibility = many ? Visibility.Visible : Visibility.Collapsed;
+        PlaylistPane.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
+        // Rename and Delete work on one playlist.
+        RenameButton.Visibility = DeleteButton.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
+        if (!many) return;
+        var songs = selected.Sum(p => p.Songs);
+        var length = TimeSpan.FromTicks(selected.Sum(p => p.Length.Ticks));
+        MultiTitle.Text = $"{selected.Count} playlists · {songs:N0} tracks · {(int)length.TotalHours}h {length.Minutes:00}m";
+        MultiList.Items.Clear();
+        foreach (var p in selected)
+            MultiList.Items.Add(new StackPanel
+            {
+                Padding = new Thickness(0, 4, 0, 4),
+                Children =
+                {
+                    new TextBlock { Text = p.Name, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+                    new TextBlock { Text = p.Summary, Opacity = 0.6 },
+                },
+            });
+    }
+
+    /// <summary>Right-click: the export menu for the selection (right-clicking an unselected playlist selects just it).</summary>
+    private void SavedList_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is SavedPlaylistItem item && !SavedList.SelectedItems.Contains(item))
+        {
+            SavedList.SelectedItems.Clear();
+            SavedList.SelectedItem = item;
+        }
+        if (SavedList.SelectedItems.Count == 0) return;
+        var count = SavedList.SelectedItems.Count;
+        var menu = new MenuFlyout();
+        MenuFlyoutItem Item(string text, string glyph, RoutedEventHandler click)
+        {
+            var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            item.Click += click;
+            return item;
+        }
+        var what = count == 1 ? "" : $" ({count} playlists)";
+        menu.Items.Add(Item($"Export to Rekordbox USB…{what}", "", BulkUsb_Click));
+        menu.Items.Add(Item("Copy to folder…", "", BulkFolder_Click));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Item(count == 1 ? "Save as M3U…" : "Save as M3U files…", "", BulkM3u_Click));
+        menu.Items.Add(Item("Save as Rekordbox XML…", "", BulkXml_Click));
+        if (count == 1)
+        {
+            menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(Item("Rename…", "", Rename_Click));
+            menu.Items.Add(Item("Delete…", "", Delete_Click));
+        }
+        menu.ShowAt(SavedList, e.GetPosition(SavedList));
+        e.Handled = true;
     }
 
     private async void BulkUsb_Click(object sender, RoutedEventArgs e) { if (await SelectedForExportAsync() is { } l) await _commands.ExportUsbAsync(l); }
