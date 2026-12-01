@@ -28,7 +28,7 @@ public sealed partial class CursorGrid : Grid
     }
 }
 
-/// <summary>Songs waiting to be opened in the Beat grid page (from right-click › Beat grid › Edit anywhere).</summary>
+/// <summary>Songs waiting to be opened in the Beat grid page (from right-click › Edit grid anywhere).</summary>
 public static class BeatGridQueue
 {
     private static readonly List<TrackFile> Pending = [];
@@ -171,7 +171,7 @@ public sealed partial class BeatGridPage : Page
         if (empty) SongText.Text = "No song open";
     }
 
-    private static string Name(TrackFile t) =>
+    private static string SongName(TrackFile t) =>
         $"{t.Current.Artist ?? t.ParsedName.Artist} – {t.Current.Title ?? t.ParsedName.Title}";
 
     private void FillList()
@@ -193,7 +193,7 @@ public sealed partial class BeatGridPage : Page
                 {
                     Children =
                     {
-                        new TextBlock { Text = marks + Name(t), TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap },
+                        new TextBlock { Text = marks + SongName(t), TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap },
                         new TextBlock { Text = bpm is { } b ? $"{b:0.00} BPM" : "Not analyzed", Opacity = 0.6, FontSize = 12 },
                     },
                 },
@@ -223,7 +223,7 @@ public sealed partial class BeatGridPage : Page
         Stash();
         _index = Math.Clamp(index, 0, _tracks.Count - 1);
         var track = _track = _tracks[_index];
-        SongText.Text = Name(track);
+        SongText.Text = SongName(track);
         _player.Pause();
         PlayIcon.Glyph = "";
         _player.Source = MediaSource.CreateFromUri(new Uri(track.Path));
