@@ -39,12 +39,26 @@ public sealed class PlaylistStore(string? folder = null)
     }
 
     /// <summary>Saves (or replaces) a playlist under <paramref name="name"/>. Returns the file path.</summary>
-    public string Save(string name, IEnumerable<RankedTrack> tracks, string? description = null)
+    /// <param name="settings">A smart playlist's settings; when null, settings already saved with the playlist are kept.</param>
+    public string Save(string name, IEnumerable<RankedTrack> tracks, string? description = null, string? settings = null)
     {
         Directory.CreateDirectory(Folder);
         var path = PathFor(name);
-        File.WriteAllText(path, PlaylistWriter.ToM3u(tracks, description), new UTF8Encoding(false));
+        settings ??= ReadSettings(path);
+        File.WriteAllText(path, PlaylistWriter.ToM3u(tracks, description, settings), new UTF8Encoding(false));
         return path;
+    }
+
+    /// <summary>The smart-playlist settings saved with a playlist file, or null if it has none.</summary>
+    public static string? ReadSettings(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var line = File.ReadLines(path).Take(4).FirstOrDefault(l => l.StartsWith(PlaylistWriter.SettingsPrefix, StringComparison.Ordinal));
+            return line?[PlaylistWriter.SettingsPrefix.Length..];
+        }
+        catch (IOException) { return null; }
     }
 
     /// <summary>The description saved with a playlist file ("" if none).</summary>

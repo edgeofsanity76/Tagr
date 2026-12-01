@@ -23,7 +23,106 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     private string _excludeArtists = "";
     private readonly HashSet<string> _keys = new(StringComparer.OrdinalIgnoreCase);
 
-    public PlaylistsViewModel() => ThemeIndex = 0;
+    public PlaylistsViewModel()
+    {
+        ThemeIndex = 0;
+        Rows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(CreateText));
+    }
+
+    /// <summary>"Create" for a new playlist; with songs already in it, Create adds more.</summary>
+    public string CreateText => Rows.Count == 0 ? "Create" : "Add more songs";
+
+    /// <summary>The settings a smart playlist was made with, saved alongside its songs.</summary>
+    private sealed record Settings
+    {
+        public int Theme { get; init; }
+        public string Keywords { get; init; } = "";
+        public string Genres { get; init; } = "";
+        public int? FromYear { get; init; }
+        public int? ToYear { get; init; }
+        public double? Hours { get; init; }
+        public double? SizeGb { get; init; }
+        public double Strictness { get; init; }
+        public bool AvoidExplicit { get; init; }
+        public List<string> Ages { get; init; } = [];
+        public double? MinBpm { get; init; }
+        public double? MaxBpm { get; init; }
+        public double? MinStars { get; init; }
+        public List<string> Keys { get; init; } = [];
+        public bool HarmonicMix { get; init; }
+        public string Artists { get; init; } = "";
+        public string ExcludeArtists { get; init; } = "";
+    }
+
+    private static double? Value(double d) => double.IsNaN(d) ? null : d;
+
+    private string SettingsJson() => System.Text.Json.JsonSerializer.Serialize(new Settings
+    {
+        Theme = _themeIndex, Keywords = Keywords, Genres = Genres,
+        FromYear = double.IsNaN(FromYear) ? null : (int)FromYear, ToYear = double.IsNaN(ToYear) ? null : (int)ToYear,
+        Hours = Value(Hours), SizeGb = Value(SizeGb), Strictness = Strictness, AvoidExplicit = AvoidExplicit,
+        Ages = [.. _ages], MinBpm = Value(MinBpm), MaxBpm = Value(MaxBpm), MinStars = Value(MinStars), Keys = [.. _keys],
+        HarmonicMix = HarmonicMix, Artists = Artists, ExcludeArtists = ExcludeArtists,
+    });
+
+    /// <summary>Puts back the settings a saved smart playlist was made with. False if it has none.</summary>
+    private bool ApplySettings(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        Settings? s;
+        try { s = System.Text.Json.JsonSerializer.Deserialize<Settings>(json); }
+        catch (System.Text.Json.JsonException) { return false; }
+        if (s is null) return false;
+        var name = PlaylistName;
+        ThemeIndex = Math.Clamp(s.Theme, 0, PlaylistTheme.Presets.Count - 1); // sets the theme's defaults and a name, then:
+        Keywords = s.Keywords;
+        Genres = s.Genres;
+        FromYear = s.FromYear ?? double.NaN;
+        ToYear = s.ToYear ?? double.NaN;
+        Hours = s.Hours ?? double.NaN;
+        SizeGb = s.SizeGb ?? double.NaN;
+        Strictness = s.Strictness;
+        AvoidExplicit = s.AvoidExplicit;
+        _ages.Clear();
+        foreach (var a in s.Ages.Where(a => AgeGroups.Any(c => c.Name == a))) _ages.Add(a);
+        OnPropertyChanged(nameof(CrowdText));
+        OnPropertyChanged(nameof(CrowdHint));
+        MinBpm = s.MinBpm ?? double.NaN;
+        MaxBpm = s.MaxBpm ?? double.NaN;
+        MinStars = s.MinStars ?? double.NaN;
+        _keys.Clear();
+        foreach (var k in s.Keys) _keys.Add(k);
+        FiltersChanged();
+        HarmonicMix = s.HarmonicMix;
+        Artists = s.Artists;
+        ExcludeArtists = s.ExcludeArtists;
+        PlaylistName = name; // keep the playlist's own name
+        return true;
+    }
+
+    /// <summary>Saves the songs together with the settings they were made with.</summary>
+    public override void SaveCurrent()
+    {
+        if (Rows.Count == 0) return;
+        try
+        {
+            Store.Save(PlaylistName, Rows.Select(r => r.Track), Description, SettingsJson());
+            StatusText = $"Saved {SafeName}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Couldn't save: {ex.Message}";
+        }
+        OnPropertyChanged(nameof(SavedPlaylists));
+    }
+
+    /// <summary>Opening a saved smart playlist also brings back the settings it was made with.</summary>
+    public override async Task OpenAsync(string path, string name, bool addToCurrent)
+    {
+        await base.OpenAsync(path, name, addToCurrent);
+        if (!addToCurrent && ApplySettings(PlaylistStore.ReadSettings(path)))
+            StatusText = string.IsNullOrEmpty(StatusText) ? "Loaded with its settings: Add more songs adds to it" : StatusText;
+    }
 
     public IReadOnlyList<string> ThemeNames { get; } = PlaylistTheme.Presets.Select(t => t.Name).ToList();
     public IReadOnlyList<string> CrowdNames { get; } = Crowd.Presets.Select(c => c.Name).ToList();
@@ -199,7 +298,19 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
             return;
         }
 
-        if (reshuffle || Rows.Count == 0) _seed = Random.Shared.Next();
+        // With songs already in the playlist, Create adds more (not the same ones again); Shuffle starts afresh.
+        var append = !reshuffle && Rows.Count > 0;
+        if (append)
+        {
+            var have = Rows.Select(r => PlaylistBuilder.SongKey(r.Track.Track)).ToHashSet();
+            library = library.Where(t => !have.Contains(PlaylistBuilder.SongKey(t))).ToList();
+            if (library.Count == 0)
+            {
+                StatusText = "Every matching song is already in the playlist";
+                return;
+            }
+        }
+        if (reshuffle || append || Rows.Count == 0) _seed = Random.Shared.Next();
         var theme = PlaylistTheme.Presets[_themeIndex] with
         {
             Keywords = Split(Keywords),
@@ -225,11 +336,13 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
             if (HarmonicMix)
                 tracks = HarmonicOrder.Order(tracks, t => App.AnalysisService.Get(t.Track.Path)?.Camelot, t => App.AnalysisService.Get(t.Track.Path)?.Bpm);
             Loading = true;
-            Rows.Clear();
+            if (!append) Rows.Clear();
             foreach (var t in tracks) Rows.Add(new PlaylistRow(t));
             Loading = false;
 
-            StatusText = playlist.Tracks.Count == 0
+            StatusText = append
+                ? (playlist.Tracks.Count == 0 ? "No more matching songs" : $"Added {playlist.Tracks.Count:N0} songs")
+                : playlist.Tracks.Count == 0
                 ? "No matching songs"
                 : playlist.StoppedBySize
                     ? $"Filled {SizeGb:0.#} GB"

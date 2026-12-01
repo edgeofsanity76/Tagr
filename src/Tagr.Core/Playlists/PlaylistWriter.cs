@@ -7,12 +7,18 @@ namespace Tagr.Core.Playlists;
 /// <summary>Saves playlists as extended M3U (any player) or Rekordbox XML (import into Rekordbox).</summary>
 public static class PlaylistWriter
 {
+    /// <summary>The comment line holding a smart playlist's settings.</summary>
+    public const string SettingsPrefix = "#TAGR-SETTINGS:";
+
     /// <summary>Extended M3U with each song's length and "Artist - Title". Paths are absolute so the file works anywhere on this PC.</summary>
-    public static string ToM3u(IEnumerable<RankedTrack> tracks, string? description = null)
+    /// <param name="settings">How a smart playlist was made (one line of JSON), kept as a comment that players ignore.</param>
+    public static string ToM3u(IEnumerable<RankedTrack> tracks, string? description = null, string? settings = null)
     {
         var sb = new StringBuilder("#EXTM3U\r\n");
         if (!string.IsNullOrWhiteSpace(description))
             sb.Append("#DESCRIPTION:").Append(description.Trim().Replace("\r", "").Replace("\n", "\\n")).Append("\r\n");
+        if (!string.IsNullOrWhiteSpace(settings))
+            sb.Append(SettingsPrefix).Append(settings.Replace("\r", "").Replace("\n", " ")).Append("\r\n");
         foreach (var t in tracks)
         {
             sb.Append(CultureInfo.InvariantCulture, $"#EXTINF:{(int)Math.Round(t.Duration.TotalSeconds)},{t.Artist} - {t.Title}\r\n");

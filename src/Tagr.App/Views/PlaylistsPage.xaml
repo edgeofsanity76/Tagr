@@ -147,10 +147,10 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="Create_Click"
-                                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" ToolTipService.ToolTip="Pick songs from the library for these settings">
+                                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" ToolTipService.ToolTip="Pick songs from the library for these settings. With songs already in the playlist, adds more (Shuffle starts again).">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE8FD;" FontSize="14" />
-                                <TextBlock Text="Create" />
+                                <TextBlock Text="{x:Bind ViewModel.CreateText, Mode=OneWay}" />
                             </StackPanel>
                         </Button>
                         <Button Grid.Column="1" Click="Cancel_Click" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" ToolTipService.ToolTip="Stop">Stop</Button>
