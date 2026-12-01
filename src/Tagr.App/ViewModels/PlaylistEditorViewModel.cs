@@ -91,7 +91,10 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     /// <summary>The playlist name, usable as a file name.</summary>
     public string SafeName => PlaylistStore.SafeName(string.IsNullOrWhiteSpace(PlaylistName) ? "Playlist" : PlaylistName);
 
-    public long TotalBytes => Rows.Sum(r => { try { return new FileInfo(r.Path).Length; } catch (IOException) { return 0L; } });
+    public long TotalBytes => Rows.Sum(r => Tagr.Core.Rekordbox.UsbSize.FileBytes(r.Path));
+
+    /// <summary>Room the songs take on a USB stick with their analysis files and covers.</summary>
+    public long TotalExportBytes => Rows.Sum(r => Tagr.Core.Rekordbox.UsbSize.TrackBytes(r.Track.Track));
 
     public void Cancel() => Cts?.Cancel();
 
@@ -283,7 +286,8 @@ public abstract class PlaylistEditorViewModel : ObservableObject
 
     protected virtual void OnRowsEdited() { }
 
-    protected virtual string Summary(int count, TimeSpan total) => $"{count:N0} songs · {Format(total)}";
+    protected virtual string Summary(int count, TimeSpan total) =>
+        $"{count:N0} songs · {Format(total)} · {Tagr.Core.Rekordbox.UsbSize.Format(TotalBytes)}";
 
     protected void RefreshSummary()
     {

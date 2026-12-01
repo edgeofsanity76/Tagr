@@ -95,7 +95,18 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     public string Genres { get => _genres; set => SetProperty(ref _genres, value ?? ""); }
     public double FromYear { get => _fromYear; set => SetProperty(ref _fromYear, value); }
     public double ToYear { get => _toYear; set => SetProperty(ref _toYear, value); }
-    public double Hours { get => _hours; set { if (SetProperty(ref _hours, double.IsNaN(value) ? 3 : Math.Clamp(value, 0.25, 24))) RefreshSummary(); } }
+    /// <summary>Length in hours; empty (NaN) for no time limit when a size limit is set.</summary>
+    public double Hours { get => _hours; set { if (SetProperty(ref _hours, double.IsNaN(value) ? double.NaN : Math.Clamp(value, 0.25, 24))) RefreshSummary(); } }
+
+    private double _sizeGb = double.NaN;
+
+    /// <summary>Stick size in GB (as printed on it); empty (NaN) for no size limit.</summary>
+    public double SizeGb { get => _sizeGb; set { if (SetProperty(ref _sizeGb, double.IsNaN(value) ? double.NaN : Math.Clamp(value, 0.5, 4000))) RefreshSummary(); } }
+
+    /// <summary>The time limit used: the length entered, or 3 hours when neither limit is set.</summary>
+    private TimeSpan TimeTarget => TimeSpan.FromHours(double.IsNaN(Hours) ? 3 : Hours);
+
+    private bool LimitTime => !double.IsNaN(Hours) || double.IsNaN(SizeGb);
     public bool AvoidExplicit { get => _avoidExplicit; set => SetProperty(ref _avoidExplicit, value); }
 
     // Filters: applied to the library before the theme picks songs.
@@ -157,7 +168,13 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         return _keys.Count == 0 || (a2?.Camelot is { } c && _keys.Contains(c));
     }
 
-    protected override string Summary(int count, TimeSpan total) => $"{count:N0} songs · {Format(total)} of {Format(TimeSpan.FromHours(Hours))}";
+    protected override string Summary(int count, TimeSpan total)
+    {
+        var text = $"{count:N0} songs · {Format(total)}" + (LimitTime ? $" of {Format(TimeTarget)}" : "");
+        var bytes = TotalExportBytes;
+        return text + $" · {Tagr.Core.Rekordbox.UsbSize.Format(bytes)}" +
+               (double.IsNaN(SizeGb) ? "" : $" of {Tagr.Core.Rekordbox.UsbSize.Format(Tagr.Core.Rekordbox.UsbSize.Usable(SizeGb))} usable");
+    }
 
     /// <summary>Creates a playlist. <paramref name="reshuffle"/> picks a different mix from the same settings.</summary>
     public async Task CreateAsync(bool reshuffle)
@@ -190,8 +207,10 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
             FromYear = double.IsNaN(FromYear) ? null : (int)FromYear,
             ToYear = double.IsNaN(ToYear) ? null : (int)ToYear,
         };
-        var request = new PlaylistRequest(theme, Crowd.Presets[0], TimeSpan.FromHours(Hours), _seed, AvoidExplicit)
+        var request = new PlaylistRequest(theme, Crowd.Presets[0], TimeTarget, _seed, AvoidExplicit)
         {
+            LimitTime = LimitTime,
+            TargetBytes = double.IsNaN(SizeGb) ? null : Tagr.Core.Rekordbox.UsbSize.Usable(SizeGb),
             Crowds = SelectedCrowds,
             LibraryRoots = App.Settings.LibraryFolders,
             Strictness = Strictness / 100,
@@ -212,7 +231,9 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
 
             StatusText = playlist.Tracks.Count == 0
                 ? "No matching songs"
-                : playlist.Total < request.Target - TimeSpan.FromMinutes(5)
+                : playlist.StoppedBySize
+                    ? $"Filled {SizeGb:0.#} GB"
+                : request.LimitTime && playlist.Total < request.Target - TimeSpan.FromMinutes(5)
                     ? $"Only {playlist.ThemeMatches:N0} matching songs"
                     : "";
         }

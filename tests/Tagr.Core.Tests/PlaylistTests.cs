@@ -30,6 +30,22 @@ public class PlaylistTests
     }
 
     [Fact]
+    public void Size_limit_stops_first_and_is_never_exceeded()
+    {
+        // The test songs aren't on disk, so each one counts as its analysis files only.
+        var each = Tagr.Core.Rekordbox.UsbSize.Overhead(TimeSpan.FromMinutes(3.5));
+        var request = new PlaylistRequest(Theme("Anything"), Everyone, TimeSpan.FromHours(3)) { TargetBytes = each * 5 + 10 };
+        var playlist = PlaylistBuilder.Build(Library(200), request);
+
+        Assert.Equal(5, playlist.Tracks.Count);
+        Assert.True(playlist.StoppedBySize);
+        Assert.True(playlist.Bytes <= request.TargetBytes);
+
+        var sizeOnly = PlaylistBuilder.Build(Library(200), request with { LimitTime = false, TargetBytes = each * 40 });
+        Assert.Equal(40, sizeOnly.Tracks.Count);
+    }
+
+    [Fact]
     public void Same_artist_never_plays_twice_in_a_row()
     {
         var playlist = PlaylistBuilder.Build(Library(300), new PlaylistRequest(Theme("Anything"), Everyone, TimeSpan.FromHours(3), Seed: 7));

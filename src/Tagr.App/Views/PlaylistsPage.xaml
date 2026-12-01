@@ -117,8 +117,24 @@
                             <TextBlock Text="{x:Bind ViewModel.CrowdHint, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" />
                         </StackPanel>
                         <NumberBox Header="Length (hours)" Minimum="0.25" Maximum="24" SmallChange="0.5" LargeChange="1"
-                                   SpinButtonPlacementMode="Inline"
+                                   SpinButtonPlacementMode="Inline" PlaceholderText="No limit"
+                                   ToolTipService.ToolTip="How long the playlist plays. Leave empty to fill by size only."
                                    Value="{x:Bind ViewModel.Hours, Mode=TwoWay}" />
+
+                        <StackPanel Spacing="6">
+                            <NumberBox x:Name="SizeBox" Header="Fit on a stick (GB)" Minimum="0.5" Maximum="4000" SmallChange="1" LargeChange="8"
+                                       SpinButtonPlacementMode="Inline" PlaceholderText="No limit"
+                                       ToolTipService.ToolTip="Stop before the songs, with their waveforms and covers, outgrow a USB stick of this size. The playlist ends at whichever limit comes first."
+                                       Value="{x:Bind ViewModel.SizeGb, Mode=TwoWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Button Content="8" Tag="8" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="8 GB stick" />
+                                <Button Content="16" Tag="16" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="16 GB stick" />
+                                <Button Content="32" Tag="32" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="32 GB stick" />
+                                <Button Content="64" Tag="64" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="64 GB stick" />
+                                <Button Content="128" Tag="128" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="128 GB stick" />
+                                <Button Content="None" Tag="" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="No size limit" />
+                            </StackPanel>
+                        </StackPanel>
 
                         <CheckBox Content="No explicit lyrics" IsChecked="{x:Bind ViewModel.AvoidExplicit, Mode=TwoWay}" ToolTipService.ToolTip="Leave out songs marked explicit" />
                     </StackPanel>

@@ -35,6 +35,15 @@ public sealed record PlaylistRequest(
 
     /// <summary>Every age is welcome: no era is favoured.</summary>
     public bool IsEveryone => EffectiveCrowds.Any(c => c.IsEveryone);
+
+    /// <summary>Stop at <see cref="Target"/> length. False when only the size limit applies.</summary>
+    public bool LimitTime { get; init; } = true;
+
+    /// <summary>
+    /// Room on the stick, in bytes, or null for no size limit. Songs count with their analysis files and cover
+    /// (<see cref="Rekordbox.UsbSize.TrackBytes"/>). The playlist ends at whichever limit comes first.
+    /// </summary>
+    public long? TargetBytes { get; init; }
 }
 
 /// <summary>A library track with how well it suits the request and why.</summary>
@@ -48,6 +57,12 @@ public sealed record RankedTrack(TrackFile Track, double Score, string Reason, i
 public sealed record Playlist(IReadOnlyList<RankedTrack> Tracks, TimeSpan Target)
 {
     public TimeSpan Total => TimeSpan.FromTicks(Tracks.Sum(t => t.Duration.Ticks));
+
+    /// <summary>Room the songs take on a stick (with analysis files), when a size limit was given.</summary>
+    public long Bytes { get; init; }
+
+    /// <summary>The size limit was reached before the length.</summary>
+    public bool StoppedBySize { get; init; }
 
     /// <summary>How many suitable songs the library had to choose from.</summary>
     public int Candidates { get; init; }
@@ -147,7 +162,19 @@ public static partial class PlaylistBuilder
     {
         var ranked = Rank(library, request, popularity);
         var random = new Random(request.Seed);
-        var maxPerArtist = Math.Max(2, (int)Math.Ceiling(request.Target.TotalHours * 1.5));
+        var sizes = new Dictionary<RankedTrack, long>();
+        var sizeOf = request.TargetBytes is null ? null : new Func<RankedTrack, long>(r =>
+            sizes.TryGetValue(r, out var b) ? b : sizes[r] = Rekordbox.UsbSize.TrackBytes(r.Track));
+
+        // Without a time limit, judge the length from the size, using the room the best matches take per hour.
+        var hours = request.Target.TotalHours;
+        if (!request.LimitTime && sizeOf is not null)
+        {
+            var sample = ranked.Take(100).ToList();
+            var perHour = sample.Sum(sizeOf) / Math.Max(1e-6, sample.Sum(r => r.Duration.TotalHours));
+            hours = perHour > 0 ? request.TargetBytes!.Value / perHour : 0;
+        }
+        var maxPerArtist = Math.Max(2, (int)Math.Ceiling(hours * 1.5));
 
         // Shake the order a little so "Regenerate" gives a different playlist, while good matches still come first.
         var order = ranked.OrderByDescending(r => r.Score * (0.8 + 0.4 * random.NextDouble())).ToList();
@@ -155,18 +182,33 @@ public static partial class PlaylistBuilder
         var chosen = new List<RankedTrack>();
         var perArtist = new Dictionary<string, int>();
         var total = TimeSpan.Zero;
+        long bytes = 0;
+        var full = false;
         foreach (var r in order)
         {
-            if (total >= request.Target) break;
-            if (total + r.Duration > request.Target + Overrun) continue;
+            if (request.LimitTime && total >= request.Target) break;
+            if (request.LimitTime && total + r.Duration > request.Target + Overrun) continue;
             var artist = ArtistKey(r);
             if (perArtist.GetValueOrDefault(artist) >= maxPerArtist) continue;
+            if (sizeOf is not null)
+            {
+                // Never over the size: a stick that's too small fails the export. Smaller songs may still fit.
+                var size = sizeOf(r);
+                if (bytes + size > request.TargetBytes) { full = true; continue; }
+                bytes += size;
+            }
             perArtist[artist] = perArtist.GetValueOrDefault(artist) + 1;
             chosen.Add(r);
             total += r.Duration;
         }
 
-        return new Playlist(SpreadArtists(chosen), request.Target) { Candidates = ranked.Count, ThemeMatches = ranked.Count(r => r.FitsTheme) };
+        return new Playlist(SpreadArtists(chosen), request.Target)
+        {
+            Candidates = ranked.Count,
+            ThemeMatches = ranked.Count(r => r.FitsTheme),
+            Bytes = bytes,
+            StoppedBySize = full && (!request.LimitTime || total < request.Target),
+        };
     }
 
     /// <summary>Reorders songs so the same artist never plays twice in a row, keeping the order otherwise.</summary>

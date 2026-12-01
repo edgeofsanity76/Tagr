@@ -21,6 +21,9 @@ public sealed partial class PlaylistsPage : Page
     private async void Create_Click(object sender, RoutedEventArgs e) => await ViewModel.CreateAsync(reshuffle: false);
     private async void Reshuffle_Click(object sender, RoutedEventArgs e) => await ViewModel.CreateAsync(reshuffle: true);
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
+
+    private void SizePreset_Click(object sender, RoutedEventArgs e) =>
+        ViewModel.SizeGb = double.TryParse((string)((FrameworkElement)sender).Tag, out var gb) ? gb : double.NaN;
     private void Clear_Click(object sender, RoutedEventArgs e) => ViewModel.Clear();
     private void PlayAll_Click(object sender, RoutedEventArgs e) => _commands.PlayFrom(0);
     private void MyPlaylistsMenu_Opening(object sender, object e) => _commands.FillOpenMenu(MyPlaylistsMenu);

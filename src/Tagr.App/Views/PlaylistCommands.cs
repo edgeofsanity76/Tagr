@@ -101,6 +101,11 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         var drive = await FolderPickerHelper.PickAsync();
         if (drive is null) return;
         var existing = File.Exists(Path.Combine(drive, "PIONEER", "rekordbox", "export.pdb"));
+        var (needed, free) = await Task.Run(() => SpaceNeeded(drive));
+        if (free is { } f && needed > f && !await ConfirmAsync("Not enough space",
+                $"This export needs about {Tagr.Core.Rekordbox.UsbSize.Format(needed)} more on {drive}, which has {Tagr.Core.Rekordbox.UsbSize.Format(f)} free. " +
+                "It will stop when the drive is full. Remove some songs, or use a bigger drive.", "Export anyway"))
+            return;
         var text = $"{vm.Rows.Count:N0} songs, {Megabytes()} MB\n{drive}" +
                    (existing ? "\n\nThe Rekordbox library on this drive will be replaced." : "");
         if (!await ConfirmAsync("Export to Rekordbox USB", text, existing ? "Replace" : "Export")) return;
@@ -242,6 +247,23 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         {
             await ConfirmAsync("Couldn't save", ex.Message, null);
         }
+    }
+
+    /// <summary>
+    /// Room the export still needs on the drive (songs already there from an earlier export aren't copied again) and
+    /// the drive's free space, or null when it can't be read.
+    /// </summary>
+    private (long Needed, long? Free) SpaceNeeded(string drive)
+    {
+        long needed = 0;
+        foreach (var p in Tagr.Core.Rekordbox.RekordboxUsbExport.Plan(vm.Rows.Select(r => r.Track.Track).ToList()))
+        {
+            var target = Path.Combine(drive, p.DrivePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+            var there = Tagr.Core.Rekordbox.UsbSize.FileBytes(target);
+            needed += Tagr.Core.Rekordbox.UsbSize.TrackBytes(p.Track) - (there == p.FileSize ? there : 0);
+        }
+        try { return (needed, new DriveInfo(Path.GetPathRoot(drive)!).AvailableFreeSpace); }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return (needed, null); }
     }
 
     private string Megabytes() => (vm.TotalBytes / (1024.0 * 1024.0)).ToString("N0");
