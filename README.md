@@ -43,7 +43,7 @@ Chosen in **Settings**. Deezer is the default.
 
 ## Running it
 
-Download the latest `Tagr-win-x64` artifact from the [Build workflow](../../actions/workflows/build.yml) runs, unzip it and run `Tagr.exe`. It is self-contained, so nothing else needs installing.
+Download `Tagr-<version>-win-x64.zip` from the [latest release](../../releases/latest) (or a `Tagr-win-x64` artifact from the [Build workflow](../../actions/workflows/build.yml) runs), unzip it anywhere and run `Tagr.exe`. It is self-contained and portable, so nothing else needs installing. Each zip has a `.sha256` file to check the download.
 
 ## Building locally
 
@@ -53,6 +53,17 @@ Requires Windows 10 (1809) or later and the .NET 10 SDK.
 dotnet test tests/Tagr.Core.Tests
 dotnet run --project src/Tagr.App -p:Platform=x64
 ```
+
+## Releasing
+
+The base version is in `Directory.Build.props` (local builds show it as `0.9.0-dev+<commit>`). To release, tag the commit and push the tag:
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The [Release workflow](.github/workflows/release.yml) runs the tests, publishes self-contained builds for x64 (and ARM64) with the version from the tag, zips them with SHA-256 checksums and creates the GitHub release with generated notes. It can also be run by hand from the Actions tab with a version number.
 
 ## Layout
 

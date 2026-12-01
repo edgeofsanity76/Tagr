@@ -8,9 +8,11 @@ namespace Tagr.Core.Playlists;
 public static class PlaylistWriter
 {
     /// <summary>Extended M3U with each song's length and "Artist - Title". Paths are absolute so the file works anywhere on this PC.</summary>
-    public static string ToM3u(IEnumerable<RankedTrack> tracks)
+    public static string ToM3u(IEnumerable<RankedTrack> tracks, string? description = null)
     {
         var sb = new StringBuilder("#EXTM3U\r\n");
+        if (!string.IsNullOrWhiteSpace(description))
+            sb.Append("#DESCRIPTION:").Append(description.Trim().Replace("\r", "").Replace("\n", "\\n")).Append("\r\n");
         foreach (var t in tracks)
         {
             sb.Append(CultureInfo.InvariantCulture, $"#EXTINF:{(int)Math.Round(t.Duration.TotalSeconds)},{t.Artist} - {t.Title}\r\n");

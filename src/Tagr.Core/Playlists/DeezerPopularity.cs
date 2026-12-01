@@ -15,6 +15,13 @@ public sealed class DeezerPopularity(HttpClient http, string? cachePath = null) 
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tagr", "popularity.json");
     private ConcurrentDictionary<string, Popularity>? _cache;
 
+    /// <summary>What is already known, without going online.</summary>
+    public IReadOnlyDictionary<string, Popularity> Cached(IEnumerable<string> keys)
+    {
+        var cache = _cache ??= Load();
+        return keys.Distinct().Where(cache.ContainsKey).ToDictionary(k => k, k => cache[k]);
+    }
+
     public async Task<IReadOnlyDictionary<string, Popularity>> GetAsync(
         IReadOnlyList<(string Key, string? Artist, string Title)> songs,
         IProgress<(int Done, int Total)>? progress,

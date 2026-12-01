@@ -1,31 +1,9 @@
-using System.Collections.ObjectModel;
-using System.Collections.Specialized;
 using Tagr.Core.Playlists;
 
 namespace Tagr.App.ViewModels;
 
-/// <summary>One song in the generated playlist.</summary>
-public sealed class PlaylistRow(RankedTrack track) : ObservableObject
-{
-    private int _number;
-    private string _startsAt = "";
-
-    public RankedTrack Track { get; } = track;
-    public string Title => Track.Title;
-    public string Artist => Track.Artist;
-    public string Year => Track.Year?.ToString() ?? "—";
-    public string Genre => Track.Track.Current.Genre ?? "—";
-    public string Length => PlaylistsViewModel.Format(Track.Duration, seconds: true);
-    public string Reason => Track.Reason;
-    public string Path => Track.Track.Path;
-
-    public int Number { get => _number; set => SetProperty(ref _number, value); }
-
-    /// <summary>When this song starts, counted from the start of the playlist (handy for planning a set).</summary>
-    public string StartsAt { get => _startsAt; set => SetProperty(ref _startsAt, value); }
-}
-
-public sealed class PlaylistsViewModel : ObservableObject
+/// <summary>Smart playlist: picks songs from the library for a theme, a crowd and a play time.</summary>
+public sealed class PlaylistsViewModel : PlaylistEditorViewModel
 {
     private int _themeIndex;
     private int _crowdIndex;
@@ -34,26 +12,21 @@ public sealed class PlaylistsViewModel : ObservableObject
     private double _fromYear = double.NaN;
     private double _toYear = double.NaN;
     private double _hours = 3;
-    private bool _useOnlinePopularity = true;
+    private double _strictness = 50;
     private bool _avoidExplicit;
-    private string _name = "";
-    private bool _isBusy;
-    private string _statusText = "Choose a theme, who it's for and how long it should play, then press Create playlist.";
-    private string _summaryText = "";
-    private CancellationTokenSource? _cts;
     private int _seed = Environment.TickCount;
+    private double _minBpm = double.NaN;
+    private double _maxBpm = double.NaN;
+    private double _minStars = double.NaN;
+    private bool _harmonicMix;
+    private string _artists = "";
+    private string _excludeArtists = "";
+    private readonly HashSet<string> _keys = new(StringComparer.OrdinalIgnoreCase);
 
-    public PlaylistsViewModel()
-    {
-        Rows.CollectionChanged += OnRowsChanged;
-        ThemeIndex = 0;
-    }
+    public PlaylistsViewModel() => ThemeIndex = 0;
 
     public IReadOnlyList<string> ThemeNames { get; } = PlaylistTheme.Presets.Select(t => t.Name).ToList();
     public IReadOnlyList<string> CrowdNames { get; } = Crowd.Presets.Select(c => c.Name).ToList();
-
-    /// <summary>The playlist. Drag to reorder; numbers and start times follow.</summary>
-    public ObservableCollection<PlaylistRow> Rows { get; } = [];
 
     public int ThemeIndex
     {
@@ -63,15 +36,18 @@ public sealed class PlaylistsViewModel : ObservableObject
             if (value < 0 || value >= PlaylistTheme.Presets.Count) return;
             _themeIndex = value;
             OnPropertyChanged();
-            // Load the preset into the editable boxes.
             var theme = PlaylistTheme.Presets[value];
             Keywords = string.Join(", ", theme.Keywords);
             Genres = string.Join(", ", theme.Genres);
             FromYear = theme.FromYear ?? double.NaN;
             ToYear = theme.ToYear ?? double.NaN;
-            PlaylistName = $"{theme.Name} {DateTime.Now:yyyy-MM-dd}";
+            PlaylistName = UnusedName(theme.Name);
+            Strictness = theme.DefaultStrictness * 100;
         }
     }
+
+    /// <summary>0 (other songs mixed in) to 100 (theme songs only).</summary>
+    public double Strictness { get => _strictness; set => SetProperty(ref _strictness, Math.Clamp(value, 0, 100)); }
 
     public int CrowdIndex
     {
@@ -79,20 +55,39 @@ public sealed class PlaylistsViewModel : ObservableObject
         set
         {
             if (value < 0 || !SetProperty(ref _crowdIndex, value)) return;
-            if (Crowd.Presets[value].FamilyFriendly) AvoidExplicit = true; // sensible default for kids and teens
+            if (Crowd.Presets[value].FamilyFriendly) AvoidExplicit = true;
             OnPropertyChanged(nameof(CrowdHint));
         }
     }
 
-    /// <summary>For example "Favours songs from 1978 to 2006".</summary>
+    private readonly HashSet<string> _ages = [];
+
+    /// <summary>The age groups to choose from (everything but "Everyone": choosing none means everyone).</summary>
+    public IReadOnlyList<Crowd> AgeGroups { get; } = Crowd.Presets.Where(c => !c.IsEveryone).ToList();
+
+    public bool IsAgeSelected(string name) => _ages.Contains(name);
+
+    public void SetAge(string name, bool on)
+    {
+        if (!(on ? _ages.Add(name) : _ages.Remove(name))) return;
+        if (on && AgeGroups.First(c => c.Name == name).FamilyFriendly) AvoidExplicit = true;
+        OnPropertyChanged(nameof(CrowdText));
+        OnPropertyChanged(nameof(CrowdHint));
+    }
+
+    private List<Crowd> SelectedCrowds => AgeGroups.Where(c => _ages.Contains(c.Name)).ToList();
+
+    /// <summary>"Everyone", or the chosen groups, e.g. "18-30, 45-60".</summary>
+    public string CrowdText => _ages.Count == 0 ? "Everyone" : string.Join(", ", SelectedCrowds.Select(c => c.Name));
+
+    /// <summary>The years the chosen groups favour, e.g. "1978–2006, 2008–2026".</summary>
     public string CrowdHint
     {
         get
         {
-            var crowd = Crowd.Presets[_crowdIndex];
-            if (crowd.IsEveryone) return "Songs from any year, popular ones first.";
-            var (from, to) = crowd.Window(DateTime.Now.Year);
-            return $"Favours songs from {from} to {to}, when this crowd was about {Crowd.NostalgiaFromAge}-{Crowd.NostalgiaToAge}.";
+            if (_ages.Count == 0) return "Any year";
+            var year = DateTime.Now.Year;
+            return string.Join(", ", SelectedCrowds.Select(c => c.Window(year)).Select(w => $"{w.From}–{w.To}"));
         }
     }
 
@@ -100,148 +95,169 @@ public sealed class PlaylistsViewModel : ObservableObject
     public string Genres { get => _genres; set => SetProperty(ref _genres, value ?? ""); }
     public double FromYear { get => _fromYear; set => SetProperty(ref _fromYear, value); }
     public double ToYear { get => _toYear; set => SetProperty(ref _toYear, value); }
-    public double Hours { get => _hours; set => SetProperty(ref _hours, double.IsNaN(value) ? 3 : Math.Clamp(value, 0.25, 24)); }
-    public bool UseOnlinePopularity { get => _useOnlinePopularity; set => SetProperty(ref _useOnlinePopularity, value); }
-    public bool AvoidExplicit { get => _avoidExplicit; set => SetProperty(ref _avoidExplicit, value); }
-    public string PlaylistName { get => _name; set => SetProperty(ref _name, value ?? ""); }
+    /// <summary>Length in hours; empty (NaN) for no time limit when a size limit is set.</summary>
+    public double Hours { get => _hours; set { if (SetProperty(ref _hours, double.IsNaN(value) ? double.NaN : Math.Clamp(value, 0.25, 24))) RefreshSummary(); } }
 
-    public bool IsBusy
+    private double _sizeGb = double.NaN;
+
+    /// <summary>Stick size in GB (as printed on it); empty (NaN) for no size limit.</summary>
+    public double SizeGb { get => _sizeGb; set { if (SetProperty(ref _sizeGb, double.IsNaN(value) ? double.NaN : Math.Clamp(value, 0.5, 4000))) RefreshSummary(); } }
+
+    /// <summary>The time limit used: the length entered, or 3 hours when neither limit is set.</summary>
+    private TimeSpan TimeTarget => TimeSpan.FromHours(double.IsNaN(Hours) ? 3 : Hours);
+
+    private bool LimitTime => !double.IsNaN(Hours) || double.IsNaN(SizeGb);
+    public bool AvoidExplicit { get => _avoidExplicit; set => SetProperty(ref _avoidExplicit, value); }
+
+    // Filters: applied to the library before the theme picks songs.
+    public double MinBpm { get => _minBpm; set { if (SetProperty(ref _minBpm, value)) FiltersChanged(); } }
+    public double MaxBpm { get => _maxBpm; set { if (SetProperty(ref _maxBpm, value)) FiltersChanged(); } }
+    public bool HarmonicMix { get => _harmonicMix; set => SetProperty(ref _harmonicMix, value); }
+    public double MinStars { get => _minStars; set { if (SetProperty(ref _minStars, value)) FiltersChanged(); } }
+    public string Artists { get => _artists; set { if (SetProperty(ref _artists, value ?? "")) FiltersChanged(); } }
+    public string ExcludeArtists { get => _excludeArtists; set { if (SetProperty(ref _excludeArtists, value ?? "")) FiltersChanged(); } }
+
+    public IReadOnlyList<string> KeyCodes => HarmonicOrder.AllCodes;
+    public bool IsKeySelected(string code) => _keys.Contains(code);
+    public void SetKey(string code, bool on) { if (on ? _keys.Add(code) : _keys.Remove(code)) FiltersChanged(); }
+    public string KeysText => _keys.Count == 0 ? "Any key" : string.Join(", ", HarmonicOrder.AllCodes.Where(_keys.Contains));
+
+    /// <summary>Genres in the library, most common first.</summary>
+    public IReadOnlyList<string> LibraryGenres => App.Library.AllTracks
+        .SelectMany(t => (t.Current.Genre ?? "").Split([';', ',', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .GroupBy(g => g, StringComparer.OrdinalIgnoreCase)
+        .OrderByDescending(g => g.Count()).Select(g => g.Key).Take(60).ToList();
+
+    public void AddGenre(string genre)
     {
-        get => _isBusy;
-        private set
-        {
-            if (!SetProperty(ref _isBusy, value)) return;
-            OnPropertyChanged(nameof(IsIdle));
-            OnPropertyChanged(nameof(CanSave));
-            OnPropertyChanged(nameof(ShowEmptyState));
-        }
+        var list = Split(Genres).ToList();
+        if (list.Contains(genre, StringComparer.OrdinalIgnoreCase)) return;
+        list.Add(genre);
+        Genres = string.Join(", ", list);
     }
 
-    public bool IsIdle => !IsBusy;
-    public bool CanSave => IsIdle && Rows.Count > 0;
-    public bool HasPlaylist => Rows.Count > 0;
-    public bool ShowEmptyState => !IsBusy && Rows.Count == 0;
-    public string StatusText { get => _statusText; private set => SetProperty(ref _statusText, value); }
+    public int FilterCount =>
+        (double.IsNaN(MinBpm) && double.IsNaN(MaxBpm) ? 0 : 1) + (_keys.Count > 0 ? 1 : 0) + (double.IsNaN(MinStars) ? 0 : 1) +
+        (string.IsNullOrWhiteSpace(Artists) ? 0 : 1) + (string.IsNullOrWhiteSpace(ExcludeArtists) ? 0 : 1);
 
-    /// <summary>For example "62 songs · 4h 02m (target 4h)".</summary>
-    public string SummaryText { get => _summaryText; private set => SetProperty(ref _summaryText, value); }
+    public string FiltersHeader => FilterCount == 0 ? "Filters" : $"Filters ({FilterCount})";
+
+    private void FiltersChanged()
+    {
+        OnPropertyChanged(nameof(FilterCount));
+        OnPropertyChanged(nameof(FiltersHeader));
+        OnPropertyChanged(nameof(KeysText));
+    }
+
+    private bool PassesFilters(Tagr.Core.Models.TrackFile t, IReadOnlyList<string> include, IReadOnlyList<string> exclude)
+    {
+        var artist = t.Current.Artist ?? t.ParsedName.Artist ?? "";
+        if (include.Count > 0 && !include.Any(a => artist.Contains(a, StringComparison.CurrentCultureIgnoreCase))) return false;
+        if (exclude.Any(a => artist.Contains(a, StringComparison.CurrentCultureIgnoreCase))) return false;
+        if (!double.IsNaN(MinStars) && ((t.Current.Rating ?? App.Ratings.Get(t.Path)) ?? 0) < MinStars) return false;
+        if (double.IsNaN(MinBpm) && double.IsNaN(MaxBpm) && _keys.Count == 0) return true;
+
+        // Tempo and key come from the analysis; songs not analysed yet can't pass these filters.
+        var a2 = App.AnalysisService.Get(t.Path);
+        if (!double.IsNaN(MinBpm) || !double.IsNaN(MaxBpm))
+        {
+            if (a2?.Bpm is not { } bpm) return false;
+            if (!double.IsNaN(MinBpm) && bpm < MinBpm) return false;
+            if (!double.IsNaN(MaxBpm) && bpm > MaxBpm) return false;
+        }
+        return _keys.Count == 0 || (a2?.Camelot is { } c && _keys.Contains(c));
+    }
+
+    protected override string Summary(int count, TimeSpan total)
+    {
+        var text = $"{count:N0} songs · {Format(total)}" + (LimitTime ? $" of {Format(TimeTarget)}" : "");
+        var bytes = TotalExportBytes;
+        return text + $" · {Tagr.Core.Rekordbox.UsbSize.Format(bytes)}" +
+               (double.IsNaN(SizeGb) ? "" : $" of {Tagr.Core.Rekordbox.UsbSize.Format(Tagr.Core.Rekordbox.UsbSize.Usable(SizeGb))} usable");
+    }
 
     /// <summary>Creates a playlist. <paramref name="reshuffle"/> picks a different mix from the same settings.</summary>
     public async Task CreateAsync(bool reshuffle)
     {
-        var library = App.Library.AllTracks;
+        if (App.Library.IsScanning)
+        {
+            StatusText = "Waiting for the library scan";
+            await App.Library.WaitForScanAsync();
+        }
+        var all = App.Library.AllTracks;
+        if (all.Count == 0)
+        {
+            StatusText = "The library is empty";
+            return;
+        }
+        var include = Split(Artists);
+        var exclude = Split(ExcludeArtists);
+        var library = all.Where(t => PassesFilters(t, include, exclude)).ToList();
         if (library.Count == 0)
         {
-            StatusText = "Your library is empty. Add a folder on the Library page first.";
+            StatusText = "No songs pass the filters";
             return;
         }
 
         if (reshuffle || Rows.Count == 0) _seed = Random.Shared.Next();
-        var preset = PlaylistTheme.Presets[_themeIndex];
-        var theme = preset with
+        var theme = PlaylistTheme.Presets[_themeIndex] with
         {
             Keywords = Split(Keywords),
             Genres = Split(Genres),
             FromYear = double.IsNaN(FromYear) ? null : (int)FromYear,
             ToYear = double.IsNaN(ToYear) ? null : (int)ToYear,
         };
-        var crowd = Crowd.Presets[_crowdIndex];
-        var request = new PlaylistRequest(theme, crowd, TimeSpan.FromHours(Hours), _seed, AvoidExplicit)
+        var request = new PlaylistRequest(theme, Crowd.Presets[0], TimeTarget, _seed, AvoidExplicit)
         {
+            LimitTime = LimitTime,
+            TargetBytes = double.IsNaN(SizeGb) ? null : Tagr.Core.Rekordbox.UsbSize.Usable(SizeGb),
+            Crowds = SelectedCrowds,
             LibraryRoots = App.Settings.LibraryFolders,
+            Strictness = Strictness / 100,
         };
 
-        _cts = new CancellationTokenSource();
+        Cts = new CancellationTokenSource();
         IsBusy = true;
         try
         {
-            IReadOnlyDictionary<string, Popularity>? popularity = null;
-            if (UseOnlinePopularity)
-            {
-                // Only look up the songs that could make it in: the best few times as many as the playlist needs.
-                var ranked = await Task.Run(() => PlaylistBuilder.Rank(library, request));
-                var needed = (int)Math.Ceiling(request.Target.TotalMinutes / 3.8);
-                var songs = ranked.Take(Math.Max(150, needed * 4))
-                    .Select(r => (PlaylistBuilder.SongKey(r.Track), (string?)r.Artist, r.Title)).ToList();
-                var progress = new Progress<(int Done, int Total)>(p =>
-                    StatusText = p.Total == 0 ? "Using saved popularity…" : $"Checking how popular songs are on Deezer… {p.Done:N0} of {p.Total:N0}");
-                popularity = await App.Popularity.GetAsync(songs, progress, _cts.Token);
-            }
-
-            StatusText = "Picking songs…";
-            var playlist = await Task.Run(() => PlaylistBuilder.Build(library, request, popularity));
-
+            var playlist = await Task.Run(() => PlaylistBuilder.Build(library, request));
+            IReadOnlyList<RankedTrack> tracks = playlist.Tracks;
+            if (HarmonicMix)
+                tracks = HarmonicOrder.Order(tracks, t => App.AnalysisService.Get(t.Track.Path)?.Camelot, t => App.AnalysisService.Get(t.Track.Path)?.Bpm);
+            Loading = true;
             Rows.Clear();
-            foreach (var t in playlist.Tracks) Rows.Add(new PlaylistRow(t));
+            foreach (var t in tracks) Rows.Add(new PlaylistRow(t));
+            Loading = false;
 
             StatusText = playlist.Tracks.Count == 0
-                ? playlist.Candidates == 0
-                    ? $"No songs in your library fit \"{theme.Name}\". Try other words, genres or years, or add a folder with suitable music."
-                    : "No songs fit in that play time. Try a longer time."
-                : playlist.Total < request.Target - TimeSpan.FromMinutes(5)
-                    ? $"Only {playlist.Candidates:N0} songs in your library fit, so this is shorter than {Format(request.Target)}. Loosen the words, genres or years for more."
-                    : $"Picked from {playlist.Candidates:N0} suitable songs" +
-                      (popularity is null ? "." : ", most popular first.") +
-                      (AvoidExplicit && popularity is null ? " Explicit songs can only be left out with online popularity on." : "");
+                ? "No matching songs"
+                : playlist.StoppedBySize
+                    ? $"Filled {SizeGb:0.#} GB"
+                : request.LimitTime && playlist.Total < request.Target - TimeSpan.FromMinutes(5)
+                    ? $"Only {playlist.ThemeMatches:N0} matching songs"
+                    : "";
         }
         catch (OperationCanceledException)
         {
-            StatusText = "Stopped.";
+            StatusText = "Stopped";
         }
         finally
         {
-            _cts.Dispose();
-            _cts = null;
+            Loading = false;
+            Cts.Dispose();
+            Cts = null;
             IsBusy = false;
         }
     }
 
-    public void Cancel() => _cts?.Cancel();
-
-    public void Remove(PlaylistRow row) => Rows.Remove(row);
-
-    public void Clear() => Rows.Clear();
-
-    public string ToM3u() => PlaylistWriter.ToM3u(Rows.Select(r => r.Track));
-
-    public string ToRekordboxXml() => PlaylistWriter.ToRekordboxXml(SafeName, Rows.Select(r => r.Track).ToList());
-
-    /// <summary>The playlist name, usable as a file name.</summary>
-    public string SafeName
+    /// <summary>The name, or "name 2", "name 3"… if a saved playlist already has it.</summary>
+    private string UnusedName(string name)
     {
-        get
-        {
-            var name = string.IsNullOrWhiteSpace(PlaylistName) ? "Playlist" : PlaylistName.Trim();
-            return string.Concat(name.Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        }
-    }
-
-    public void ReportSaved(string path) => StatusText = $"Saved {System.IO.Path.GetFileName(path)}.";
-
-    private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        // Renumber and recount start times after every change, including drag-and-drop reordering.
-        var start = TimeSpan.Zero;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            Rows[i].Number = i + 1;
-            Rows[i].StartsAt = Format(start, seconds: true);
-            start += Rows[i].Track.Duration;
-        }
-        var target = TimeSpan.FromHours(Hours);
-        SummaryText = Rows.Count == 0 ? "" : $"{Rows.Count:N0} songs · {Format(start)} (target {Format(target)})";
-        OnPropertyChanged(nameof(CanSave));
-        OnPropertyChanged(nameof(HasPlaylist));
-        OnPropertyChanged(nameof(ShowEmptyState));
+        var candidate = name;
+        for (var n = 2; Store.Exists(candidate); n++) candidate = $"{name} {n}";
+        return candidate;
     }
 
     private static IReadOnlyList<string> Split(string text) =>
         text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-    /// <summary>"4h 02m", "45m", or with seconds "3:45" / "1:03:45".</summary>
-    public static string Format(TimeSpan t, bool seconds = false)
-    {
-        if (seconds) return t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
-        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m";
-    }
 }

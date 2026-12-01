@@ -10,6 +10,7 @@ public sealed partial class ReviewPage : Page
     public ReviewPage()
     {
         InitializeComponent();
+        TrackMenu.Attach(Results, r => (r as MatchRow)?.Track);
         Sections.SelectedItem = Sections.Items[ViewModel.SectionIndex];
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.BrowseForPlaylistRequested += (_, _) => DispatcherQueue.TryEnqueue(async () => await BrowseForPlaylistAsync());
@@ -28,6 +29,10 @@ public sealed partial class ReviewPage : Page
         if (file is not null) ViewModel.AddPlaylistFile(file.Path);
         else ViewModel.RefreshLibraries(); // put the list back on the previous choice
     }
+
+    public AnalysisService Analysis => App.AnalysisService;
+
+    private async void Analyse_Click(object sender, RoutedEventArgs e) => await ViewModel.AnalyseAsync();
 
     public ReviewViewModel ViewModel => App.Review;
 
@@ -100,7 +105,11 @@ public sealed partial class ReviewPage : Page
             ViewModel.ToggleGroupBy(by);
     }
 
-    private async void Match_Click(object sender, RoutedEventArgs e) => await ViewModel.MatchAsync();
+    private async void Match_Click(object sender, RoutedEventArgs e)
+    {
+        if (await AnalysePrompt.AskAsync(XamlRoot)) await ViewModel.StartAnalysisForScopeAsync();
+        await ViewModel.MatchAsync();
+    }
 
     private async void Apply_Click(object sender, RoutedEventArgs e) => await ViewModel.ApplyAsync();
 
@@ -108,7 +117,6 @@ public sealed partial class ReviewPage : Page
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
 
-    private void AcceptAll_Click(object sender, RoutedEventArgs e) => ViewModel.AcceptAllInSection(true);
 
     private void ClearAll_Click(object sender, RoutedEventArgs e) => ViewModel.AcceptAllInSection(false);
 }

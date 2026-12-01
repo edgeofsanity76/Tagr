@@ -3,7 +3,12 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.0</Version>
+    <!--
+      The version. Release builds set it from the tag (dotnet publish -p:Version=1.2.0); other builds are
+      "0.9.0-dev", and the SDK adds the commit ("+1a2b3c4…") to the informational version shown in the app.
+    -->
+    <VersionPrefix>0.9.0</VersionPrefix>
+    <VersionSuffix Condition="'$(Version)' == ''">dev</VersionSuffix>
     <Authors>Tagr</Authors>
   </PropertyGroup>
 </Project>

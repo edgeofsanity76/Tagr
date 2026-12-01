@@ -29,7 +29,7 @@ public sealed class ReviewViewModel : ObservableObject
     private bool _isLookingUp;
     private string _progressText = "";
     private double _progressValue;
-    private string _statusText = "Look up your library online to fix missing or wrong tags.";
+    private string _statusText = "";
     private IReadOnlyList<string> _libraryOptions = [AllLibraries];
     private int _selectedLibraryIndex;
     private bool _refreshingLibraries;
@@ -196,7 +196,7 @@ public sealed class ReviewViewModel : ObservableObject
             if (_rows.Count > 0)
             {
                 SetRows([]);
-                StatusText = "Changed what to look up. Press Look up tracks to start.";
+                StatusText = "";
             }
             Remember(SelectedScope);
         }
@@ -321,38 +321,43 @@ public sealed class ReviewViewModel : ObservableObject
         }
     }
 
-    public bool IsOverwrite
+    /// <summary>Write confident matches straight away instead of waiting for Apply.</summary>
+    public bool AutoUpdate
     {
-        get => App.Settings.WriteMode == WriteMode.Overwrite;
+        get => App.Settings.AutoUpdate;
         set
         {
-            var mode = value ? WriteMode.Overwrite : WriteMode.FillIn;
-            if (App.Settings.WriteMode == mode) return;
-            App.Settings.WriteMode = mode;
+            if (App.Settings.AutoUpdate == value) return;
+            App.Settings.AutoUpdate = value;
             App.SaveSettings();
-            foreach (var row in _rows) row.SetMode(mode);
             OnPropertyChanged();
-            RefreshCounts();
         }
     }
 
     public string AllHeader => $"All ({_rows.Count:N0})";
-    public string DecisionHeader => $"Needs your decision ({Count(ReviewSection.NeedsDecision)})";
-    public string ReadyHeader => $"Ready to update ({Count(ReviewSection.Ready)})";
-    public string NoMatchHeader => $"No match ({Count(ReviewSection.NoMatch)})";
+    public string DecisionHeader => $"Check ({Count(ReviewSection.NeedsDecision)})";
+    public string ReadyHeader => $"Ready ({Count(ReviewSection.Ready)})";
+    public string NoMatchHeader => $"No changes ({Count(ReviewSection.NoMatch)})";
     public string UpToDateHeader => $"Up to date ({Count(ReviewSection.UpToDate)})";
 
     public int ApplyCount => _rows.Count(r => r.WillApply);
-    public string ApplyText => ApplyCount == 0 ? "Apply changes" : ApplyCount == 1 ? "Apply 1 change" : $"Apply {ApplyCount:N0} changes";
+    public string ApplyText => ApplyCount == 0 ? "Apply" : $"Apply ({ApplyCount:N0})";
     public bool CanApply => IsIdle && ApplyCount > 0;
     public bool CanUndo => IsIdle && _updates.CanUndo;
     public bool ShowEmptyState => !IsBusy && _rows.Count == 0;
 
-    public async Task MatchAsync()
+    /// <param name="only">Look up just these tracks (from a right-click), ignoring the scope and the Look up setting.</param>
+    public async Task MatchAsync(IReadOnlyList<TrackFile>? only = null)
     {
-        var (inLibrary, scopeName) = await TracksInScopeAsync();
+        if (IsBusy) return;
+        if (only is null && App.Library.IsScanning)
+        {
+            StatusText = "Waiting for the library scan";
+            await App.Library.WaitForScanAsync();
+        }
+        var (inLibrary, scopeName) = only is null ? await TracksInScopeAsync() : (only.ToList(), "the selection");
         var tracks = inLibrary
-            .Where(t => !t.HasError && (!OnlyIncomplete || t.Current.MissingFields().Count > 0))
+            .Where(t => !t.HasError && (only is not null || !OnlyIncomplete || t.Current.MissingFields().Count > 0))
             .ToList();
 
         if (tracks.Count == 0)
@@ -361,11 +366,11 @@ public sealed class ReviewViewModel : ObservableObject
             StatusText = inLibrary.Count == 0
                 ? SelectedScope.Kind switch
                 {
-                    ScopeKind.All => "Your library is empty. Add a folder on the Library page first.",
-                    ScopeKind.Folder => "No tracks found in that folder. Try Rescan on the Library page.",
-                    _ => $"None of the songs in {scopeName} could be found. They may have been moved or deleted.",
+                    ScopeKind.All => "The library is empty",
+                    ScopeKind.Folder => "No tracks in that folder",
+                    _ => $"No songs from {scopeName} found",
                 }
-                : $"Every track in {scopeName} already has all its key tags. Set Look up to \"All tracks\" to check them all.";
+                : $"All tracks in {scopeName} have complete tags";
             return;
         }
 
@@ -381,9 +386,8 @@ public sealed class ReviewViewModel : ObservableObject
         var skipped = new List<string>();
         if (complete > 0) skipped.Add($"{complete:N0} with complete tags");
         if (unreadable > 0) skipped.Add($"{unreadable:N0} unreadable");
-        StatusText = $"Looking up {tracks.Count:N0} of {inLibrary.Count:N0} tracks on {provider.DisplayName}" +
-                     (skipped.Count > 0 ? $" (skipping {string.Join(" and ", skipped)})" : "") +
-                     "… Results appear below as they come in.";
+        StatusText = $"Looking up {tracks.Count:N0} tracks on {provider.DisplayName}" +
+                     (skipped.Count > 0 ? $" ({string.Join(", ", skipped)} skipped)" : "");
 
         // Start with an empty list and show every tab, so results can be watched as they arrive.
         _incoming.Clear();
@@ -409,13 +413,13 @@ public sealed class ReviewViewModel : ObservableObject
         {
             await service.MatchAsync(tracks, App.Settings.MaxParallelism, progress, _cts.Token, _incoming.Enqueue);
             FlushIncoming();
-            StatusText = $"Looked up {_rows.Count:N0} tracks. {Count(ReviewSection.Ready):N0} ready, " +
-                         $"{Count(ReviewSection.NeedsDecision):N0} need your decision, {Count(ReviewSection.NoMatch):N0} not found.";
+            await App.Ratings.FetchAsync(tracks, _cts.Token); // popularity stars go in with the matches
+            StatusText = $"{Count(ReviewSection.Ready):N0} ready · {Count(ReviewSection.NoMatch):N0} no changes";
         }
         catch (OperationCanceledException)
         {
             FlushIncoming();
-            StatusText = $"Lookup cancelled. Kept the {_rows.Count:N0} tracks already looked up.";
+            StatusText = $"Stopped after {_rows.Count:N0} tracks";
         }
         finally
         {
@@ -425,6 +429,8 @@ public sealed class ReviewViewModel : ObservableObject
             IsLookingUp = false;
             IsBusy = false;
         }
+
+        if (AutoUpdate) await ApplyAsync(confidentOnly: true);
     }
 
     private DispatcherQueueTimer CreateFlushTimer()
@@ -439,21 +445,23 @@ public sealed class ReviewViewModel : ObservableObject
     private void FlushIncoming()
     {
         if (_incoming.IsEmpty) return;
-        var mode = App.Settings.WriteMode;
+        var mode = WriteMode.Overwrite; // the provider is the source of truth
         while (_incoming.TryDequeue(out var result))
         {
             var row = new MatchRow(result, mode);
             row.AcceptedChanged += OnRowChanged;
             _rows.Add(row);
+            _byPath = null;
             if (InSection(row) && PassesFilter(row)) AddVisible(VisibleRows, VisibleGroups, row);
         }
         RefreshCounts();
         OnPropertyChanged(nameof(FilterSummary));
     }
 
-    public async Task ApplyAsync()
+    /// <param name="confidentOnly">Auto-update: only matches Tagr picked itself; anything that needs a decision stays.</param>
+    public async Task ApplyAsync(bool confidentOnly = false)
     {
-        var toApply = _rows.Where(r => r.WillApply).ToList();
+        var toApply = _rows.Where(r => r.WillApply && (!confidentOnly || r.Result.Status == MatchStatus.Confident)).ToList();
         if (toApply.Count == 0) return;
 
         _cts = new CancellationTokenSource();
@@ -463,7 +471,7 @@ public sealed class ReviewViewModel : ObservableObject
         {
             if (p.Total == 0) return;
             ProgressValue = 100.0 * p.Processed / p.Total;
-            StatusText = $"Writing tags… {p.Processed:N0} of {p.Total:N0}";
+            StatusText = $"Writing {p.Processed:N0} of {p.Total:N0}";
         });
 
         try
@@ -477,12 +485,12 @@ public sealed class ReviewViewModel : ObservableObject
             SetRows(_rows.Where(r => !toApply.Contains(r) || failed.Contains(r.Track.Path)));
 
             StatusText = outcome.Failures.Count == 0
-                ? $"Updated {outcome.Updated.Count:N0} files. You can undo this with Undo last update."
-                : $"Updated {outcome.Updated.Count:N0} files. {outcome.Failures.Count:N0} couldn't be written (first: {outcome.Failures[0].Message}).";
+                ? $"Updated {outcome.Updated.Count:N0}" + (confidentOnly ? $" automatically · {Count(ReviewSection.NoMatch):N0} no changes" : "")
+                : $"Updated {outcome.Updated.Count:N0} · {outcome.Failures.Count:N0} failed ({outcome.Failures[0].Message})";
         }
         catch (OperationCanceledException)
         {
-            StatusText = "Stopped. Files already written can be undone with Undo last update.";
+            StatusText = "Stopped";
         }
         finally
         {
@@ -492,22 +500,140 @@ public sealed class ReviewViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Analyses tempo, key and waveforms for the chosen tracks in the background. If the list doesn't already show
+    /// them, it is filled with those tracks (not looked up yet) so each one's progress can be seen.
+    /// </summary>
+    public async Task AnalyseAsync()
+    {
+        if (App.Library.IsScanning) await App.Library.WaitForScanAsync();
+        var (tracks, _) = await TracksInScopeAsync();
+        tracks = tracks.Where(t => !t.HasError).ToList();
+        if (tracks.Count == 0) { StatusText = "No tracks"; return; }
+        var shown = _rows.Select(r => r.Track.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!tracks.All(t => shown.Contains(t.Path)))
+        {
+            SetRows(tracks.Select(t => new MatchRow(new MatchResult(t, t.ToQuery(), [], MatchStatus.NoMatch, -1, NotLookedUp), WriteMode.Overwrite)));
+            ShowSection(null);
+        }
+        App.AnalysisService.Start(tracks.Select(t => t.Path).ToList());
+
+        // Auto-update: write the BPM tags once the analysis has finished.
+        if (AutoUpdate && !App.AnalysisService.IsRunning)
+        {
+            await App.Ratings.FetchAsync(tracks); // everything was analysed already
+            await WriteBpmAsync(tracks);
+        }
+        else if (AutoUpdate)
+        {
+            async void OnFinished(object? s, EventArgs e)
+            {
+                App.AnalysisService.Finished -= OnFinished;
+                await App.Ratings.FetchAsync(tracks);
+                await WriteBpmAsync(tracks);
+            }
+            App.AnalysisService.Finished += OnFinished;
+        }
+    }
+
+    /// <summary>
+    /// Writes the detected tempo (whole BPM) to the songs' BPM tag where it differs, as one update Undo reverses.
+    /// Songs not analysed yet are skipped.
+    /// </summary>
+    public async Task WriteBpmAsync(IReadOnlyList<TrackFile> tracks)
+    {
+        var updates = tracks
+            .Select(t => (Track: t, Bpm: App.AnalysisService.Get(t.Path)?.Bpm))
+            .Where(x => x.Bpm is not null)
+            .Select(x => new TagUpdate(x.Track, x.Track.Current with
+            {
+                Bpm = (uint)Math.Round(x.Bpm!.Value),
+                Rating = App.Ratings.Get(x.Track.Path) ?? x.Track.Current.Rating,
+            }))
+            .Where(u => !TagWriter.Same(u.Track.Current, u.Target))
+            .ToList();
+        if (updates.Count == 0) { StatusText = "BPM already up to date"; return; }
+        await WriteAsync(updates);
+    }
+
+    /// <summary>Writes BPM for every analysed track in the chosen tracks.</summary>
+    public async Task WriteBpmForScopeAsync()
+    {
+        var (tracks, _) = await TracksInScopeAsync();
+        await WriteBpmAsync(tracks.Where(t => !t.HasError).ToList());
+    }
+
+    /// <summary>Starts analysing the chosen tracks in the background (alongside a lookup).</summary>
+    public async Task StartAnalysisForScopeAsync()
+    {
+        if (App.Library.IsScanning) await App.Library.WaitForScanAsync();
+        var (tracks, _) = await TracksInScopeAsync();
+        App.AnalysisService.Start(tracks.Where(t => !t.HasError).Select(t => t.Path).ToList());
+    }
+
+    /// <summary>Reason given to rows added by Analyse that haven't been looked up.</summary>
+    public const string NotLookedUp = "Not looked up";
+
+    private Dictionary<string, MatchRow>? _byPath;
+
+    private Dictionary<string, MatchRow> ByPath => _byPath ??= _rows
+        .GroupBy(r => r.Track.Path, StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+    public void ApplyAnalysis(IReadOnlyDictionary<string, AnalysisSummary> results)
+    {
+        foreach (var (path, summary) in results)
+            if (ByPath.TryGetValue(path, out var row)) row.Analysis = summary;
+    }
+
+    public void ApplyRatings(IReadOnlyDictionary<string, byte> ratings)
+    {
+        foreach (var (path, r) in ratings)
+            if (ByPath.TryGetValue(path, out var row)) row.Rating = r;
+    }
+
+    public void ApplyStates(IReadOnlyDictionary<string, AnalysisState> states)
+    {
+        foreach (var (path, state) in states)
+            if (ByPath.TryGetValue(path, out var row)) row.State = state;
+    }
+
+    /// <summary>Writes tags typed in the Edit tags dialog (can be undone like any update).</summary>
+    public async Task WriteAsync(IReadOnlyList<TagUpdate> updates)
+    {
+        if (updates.Count == 0 || IsBusy) return;
+        IsBusy = true;
+        StatusText = "Writing";
+        try
+        {
+            var outcome = await _updates.ApplyAsync(updates.ToList(), App.Settings.MaxParallelism, null, CancellationToken.None);
+            App.Library.ReplaceTracks(outcome.Updated);
+            StatusText = outcome.Failures.Count == 0
+                ? $"Updated {outcome.Updated.Count:N0}"
+                : $"Updated {outcome.Updated.Count:N0} · {outcome.Failures.Count:N0} failed ({outcome.Failures[0].Message})";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     public async Task UndoAsync()
     {
         IsBusy = true;
-        StatusText = "Undoing the last update…";
+        StatusText = "Undoing";
         try
         {
             var outcome = await _updates.UndoLatestAsync(App.Settings.MaxParallelism);
             if (outcome is null)
             {
-                StatusText = "Nothing to undo.";
+                StatusText = "Nothing to undo";
                 return;
             }
             App.Library.ReplaceTracks(outcome.Updated);
             SetRows([]);
-            StatusText = $"Restored {outcome.Updated.Count:N0} files to how they were." +
-                         (outcome.Failures.Count > 0 ? $" {outcome.Failures.Count:N0} couldn't be restored." : "");
+            StatusText = $"Restored {outcome.Updated.Count:N0}" +
+                         (outcome.Failures.Count > 0 ? $" · {outcome.Failures.Count:N0} failed" : "");
         }
         finally
         {
@@ -546,12 +672,13 @@ public sealed class ReviewViewModel : ObservableObject
     {
         foreach (var row in _rows) row.AcceptedChanged -= OnRowChanged;
         _rows = rows.ToList();
+        _byPath = null;
         foreach (var row in _rows) row.AcceptedChanged += OnRowChanged;
         ApplySection();
         RefreshCounts();
     }
 
-    private bool InSection(MatchRow row) => _section is not { } s || row.Section == s;
+    private bool InSection(MatchRow row) => _section is not { } s || (row.IsLookedUp && row.Section == s);
 
     /// <summary>Rebuilds the visible list (and its groups) from scratch for the current tab and grouping.</summary>
     private void ApplySection()
@@ -621,7 +748,7 @@ public sealed class ReviewViewModel : ObservableObject
         return path.StartsWith(root, StringComparison.OrdinalIgnoreCase);
     }
 
-    private int Count(ReviewSection section) => _rows.Count(r => r.Section == section);
+    private int Count(ReviewSection section) => _rows.Count(r => r.IsLookedUp && r.Section == section);
 
     private static string Format(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes}m" : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes}m" : $"{t.Seconds}s";

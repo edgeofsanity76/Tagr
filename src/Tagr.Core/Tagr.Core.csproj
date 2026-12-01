@@ -4,6 +4,7 @@
     <RootNamespace>Tagr.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="NLayer" Version="3.0.1" />
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
   </ItemGroup>
   <ItemGroup>

@@ -31,16 +31,28 @@ public class TagMergerTests
     }
 
     [Fact]
-    public void Overwrite_keeps_the_album_the_file_is_on()
+    public void Overwrite_takes_the_provider_album_year_album_artist_and_track()
     {
-        var current = new TagData { Title = "Big Fun", Artist = "Inner City", Album = "Now That's What I Call Music! 13", AlbumArtist = "Various Artists", Year = 1988, TrackNumber = 7, Genre = "Pop" };
-        var single = new TagData { Title = "Big Fun (Remastered)", Artist = "Inner City", Album = "Big Fun (Remastered)", AlbumArtist = "Inner City", Year = 2017, TrackNumber = 1, Genre = "Electro" };
+        var current = new TagData { Title = "Big Fun", Artist = "Inner City", Album = "Now That's What I Call Music! 13", AlbumArtist = "Various Artists", Year = 1999, TrackNumber = 7, Genre = "Pop" };
+        var original = new TagData { Title = "Big Fun", Artist = "Inner City", Album = "Paradise", AlbumArtist = "Inner City", Year = 1988, TrackNumber = 2, Genre = "Electro" };
 
-        var merged = TagMerger.Merge(current, single, WriteMode.Overwrite);
+        var merged = TagMerger.Merge(current, original, WriteMode.Overwrite);
 
-        Assert.Equal("Big Fun (Remastered)", merged.Title);
+        Assert.Equal("Paradise", merged.Album);
+        Assert.Equal("Inner City", merged.AlbumArtist);
+        Assert.Equal(1988u, merged.Year);
+        Assert.Equal(2u, merged.TrackNumber);
         Assert.Equal("Electro", merged.Genre);
-        Assert.Equal("Now That's What I Call Music! 13", merged.Album);
+    }
+
+    [Fact]
+    public void Overwrite_keeps_existing_values_the_provider_lacks()
+    {
+        var current = new TagData { Album = "Now 13", AlbumArtist = "Various Artists", Year = 1988, TrackNumber = 7 };
+
+        var merged = TagMerger.Merge(current, new TagData { Title = "Big Fun" }, WriteMode.Overwrite);
+
+        Assert.Equal("Now 13", merged.Album);
         Assert.Equal("Various Artists", merged.AlbumArtist);
         Assert.Equal(1988u, merged.Year);
         Assert.Equal(7u, merged.TrackNumber);
@@ -75,4 +87,36 @@ public class TagMergerTests
     {
         Assert.Equal(new[] { "Album", "Year", "Genre" }, Current.MissingFields());
     }
+
+    [Fact]
+    public void Bpm_on_the_file_is_kept_when_the_provider_has_none()
+    {
+        var merged = TagMerger.Merge(new TagData { Bpm = 124 }, new TagData { Title = "Song" }, WriteMode.Overwrite);
+
+        Assert.Equal(124u, merged.Bpm);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 64)]
+    [InlineData(3, 128)]
+    [InlineData(4, 196)]
+    [InlineData(5, 255)]
+    public void Stars_round_trip_through_popm(byte stars, byte popm)
+    {
+        Assert.Equal(popm, Tagr.Core.Playlists.StarRating.ToPopm(stars));
+        Assert.Equal(stars, Tagr.Core.Playlists.StarRating.FromPopm(popm));
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(50_000, (byte)1)]
+    [InlineData(300_000, (byte)3)]
+    [InlineData(900_000, (byte)5)]
+    public void Popularity_becomes_stars(int rank, byte? stars) =>
+        Assert.Equal(stars, new Tagr.Core.Playlists.Popularity(rank, false).Stars);
+
+    [Fact]
+    public void Rating_counts_as_a_change() =>
+        Assert.False(TagWriter.Same(new TagData { Rating = 4 }, new TagData()));
 }

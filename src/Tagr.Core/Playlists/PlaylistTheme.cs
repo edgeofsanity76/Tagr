@@ -24,6 +24,12 @@ public sealed record PlaylistTheme
     /// <summary>When true only songs that match a keyword are used (a Christmas playlist must be Christmas songs).</summary>
     public bool KeywordsRequired { get; init; }
 
+    /// <summary>
+    /// Where the strictness slider starts: fully strict for themes that only make sense with their own songs
+    /// (Christmas, Halloween, a decade night), halfway for the rest.
+    /// </summary>
+    public double DefaultStrictness => KeywordsRequired || !UseCrowdEra ? 1.0 : 0.5;
+
     /// <summary>The theme follows the crowd's era (false for themes with their own years, like an 80s night).</summary>
     public bool UseCrowdEra => FromYear is null && ToYear is null;
 
@@ -36,6 +42,11 @@ public sealed record PlaylistTheme
     /// <summary>Ready-made themes for common events.</summary>
     public static IReadOnlyList<PlaylistTheme> Presets { get; } =
     [
+        new()
+        {
+            Name = "Anything",
+            Avoid = Christmassy,
+        },
         new()
         {
             Name = "Birthday party",
@@ -104,11 +115,6 @@ public sealed record PlaylistTheme
             Name = "New Year's Eve",
             Keywords = ["new year", "tonight", "party", "celebrate", "midnight", "countdown", "forever", "young", "time", "night"],
             Genres = Upbeat,
-        },
-        new()
-        {
-            Name = "Anything (no theme)",
-            Avoid = Christmassy,
         },
     ];
 }

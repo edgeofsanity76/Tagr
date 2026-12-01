@@ -14,7 +14,13 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <!-- Use the MSIX/PRI build tools from the NuGet package, so the dotnet CLI can build without Visual Studio. -->
     <EnableMsixTooling>true</EnableMsixTooling>
+    <ApplicationIcon>Assets\Tagr.ico</ApplicationIcon>
+    <!-- Program.cs has its own Main, so only one copy of Tagr runs at a time. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <!--
     Windows App SDK 1.7's MSIX targets look up the C++ (MSVC) tools whenever they build inside
     Visual Studio, and crash with "GetLatestMSVCVersion task failed" if the C++ workload isn't

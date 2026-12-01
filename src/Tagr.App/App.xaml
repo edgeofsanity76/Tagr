@@ -9,6 +9,82 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!--
+                Tagr's own accent (violet) instead of the Windows accent colour, in light and dark.
+                Controls (buttons, toggles, selection, the nav bar) all take their accent from these keys.
+            -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <Color x:Key="SystemAccentColor">#7C5CFF</Color>
+                    <Color x:Key="SystemAccentColorLight1">#937AFF</Color>
+                    <Color x:Key="SystemAccentColorLight2">#AB97FF</Color>
+                    <Color x:Key="SystemAccentColorLight3">#C5B8FF</Color>
+                    <Color x:Key="SystemAccentColorDark1">#6546E6</Color>
+                    <Color x:Key="SystemAccentColorDark2">#5033C8</Color>
+                    <Color x:Key="SystemAccentColorDark3">#3D24A6</Color>
+                    <SolidColorBrush x:Key="RatingBrush" Color="#FFC857" />
+                    <SolidColorBrush x:Key="StatusBarBrush" Color="#33100C24" />
+
+                    <!-- A deep violet-to-navy background instead of flat grey; cards and panels are tinted to match -->
+                    <LinearGradientBrush x:Key="AppBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#231A47" Offset="0" />
+                        <GradientStop Color="#16173A" Offset="0.55" />
+                        <GradientStop Color="#0F1D33" Offset="1" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#1FA898FF" />
+                    <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#33A898FF" />
+                    <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#26261E52" />
+                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#33A898FF" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#E0181433" />
+                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#228C78FF" />
+                    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#338C78FF" />
+                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#448C78FF" />
+                    <SolidColorBrush x:Key="NavLibraryBrush" Color="#4FD1C5" />
+                    <SolidColorBrush x:Key="WaveformDimBrush" Color="#B0100C24" />
+                    <SolidColorBrush x:Key="NavAnalyzeBrush" Color="#A78BFA" />
+                    <SolidColorBrush x:Key="NavPlaylistsBrush" Color="#F472B6" />
+                    <SolidColorBrush x:Key="NavSmartBrush" Color="#FBBF24" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <Color x:Key="SystemAccentColor">#6A4BF0</Color>
+                    <Color x:Key="SystemAccentColorLight1">#8064F5</Color>
+                    <Color x:Key="SystemAccentColorLight2">#9B85F8</Color>
+                    <Color x:Key="SystemAccentColorLight3">#B9A9FB</Color>
+                    <Color x:Key="SystemAccentColorDark1">#5634D9</Color>
+                    <Color x:Key="SystemAccentColorDark2">#4527B8</Color>
+                    <Color x:Key="SystemAccentColorDark3">#341C93</Color>
+                    <SolidColorBrush x:Key="RatingBrush" Color="#C98A00" />
+                    <SolidColorBrush x:Key="StatusBarBrush" Color="#0F4A2FD0" />
+
+                    <LinearGradientBrush x:Key="AppBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#F3EFFF" Offset="0" />
+                        <GradientStop Color="#EEF0FF" Offset="0.55" />
+                        <GradientStop Color="#E8F3FF" Offset="1" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#CCFFFFFF" />
+                    <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#2E6A4BF0" />
+                    <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#B3FFFFFF" />
+                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#80FFFFFF" />
+                    <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#2E6A4BF0" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#F0F3EFFF" />
+                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#186A4BF0" />
+                    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#266A4BF0" />
+                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#336A4BF0" />
+                    <SolidColorBrush x:Key="NavLibraryBrush" Color="#0F9F92" />
+                    <SolidColorBrush x:Key="WaveformDimBrush" Color="#A0F3EFFF" />
+                    <SolidColorBrush x:Key="NavAnalyzeBrush" Color="#6A4BF0" />
+                    <SolidColorBrush x:Key="NavPlaylistsBrush" Color="#DB2777" />
+                    <SolidColorBrush x:Key="NavSmartBrush" Color="#C98A00" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- Rounded corners: 8 px for cards, 4 px for controls -->
+            <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
+            <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+
             <Style x:Key="CardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />

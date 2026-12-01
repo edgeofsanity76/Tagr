@@ -5,13 +5,14 @@ using Tagr.Core.Models;
 namespace Tagr.App.ViewModels;
 
 /// <summary>One row in the library list.</summary>
-public sealed class TrackRow
+public sealed class TrackRow : AnalysedRow
 {
     private const string Dash = "—";
 
     public TrackRow(TrackFile file)
     {
         File = file;
+        Rating = file.Current.Rating ?? App.Ratings.Get(file.Path);
         var missing = file.Current.MissingFields();
 
         Title = file.Current.Title ?? file.ParsedName.Title;
@@ -35,6 +36,15 @@ public sealed class TrackRow
     public string Year { get; }
     public string Genre { get; }
     public string FileName => File.FileName;
+    public string AlbumArtist => File.Current.AlbumArtist ?? Dash;
+    public string TrackNo => File.Current.TrackNumber?.ToString() ?? Dash;
+    public string Disc => File.Extra?.Disc?.ToString() ?? Dash;
+    public string Composer => File.Extra?.Composer ?? Dash;
+    public string Comment => File.Extra?.Comment ?? Dash;
+    public string DurationText => File.Duration is { } d ? (d.TotalHours >= 1 ? d.ToString(@"h\:mm\:ss") : d.ToString(@"m\:ss")) : Dash;
+    public string BitrateText => File.Extra is { Bitrate: > 0 } e ? $"{e.Bitrate} kbps" : Dash;
+    public string Folder => System.IO.Path.GetDirectoryName(File.Path) ?? "";
+    public string AddedText => File.Extra?.Added.ToString("yyyy-MM-dd") ?? Dash;
     public int MissingCount { get; }
     public bool HasIssues => MissingCount > 0 || File.HasError;
     public string StatusText { get; }

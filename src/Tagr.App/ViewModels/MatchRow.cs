@@ -28,7 +28,7 @@ public enum MatchGroupBy
 /// <summary>
 /// One track on the Match &amp; update page: its current tags, the chosen match, anything typed in by hand and what would change.
 /// </summary>
-public sealed class MatchRow : ObservableObject
+public sealed class MatchRow : AnalysedRow
 {
     private const string Dash = "—";
     private readonly TagEdits _edits = new();
@@ -49,11 +49,14 @@ public sealed class MatchRow : ObservableObject
             _ => HasChanges ? ReviewSection.Ready : ReviewSection.UpToDate,
         };
 
-        // Confident matches are ticked for you. When several strong versions disagree, the closest one is picked and
-        // ticked too (the row stays under Needs your decision so you can check it). Weak matches are preselected
-        // but wait for you to tick them.
-        _isAccepted = Section == ReviewSection.Ready
-                      || (Section == ReviewSection.NeedsDecision && result.Suggested is { Score: >= MatchClassifier.ConfidentScore } && HasChanges);
+        // Confident matches (including the earliest of several releases) are ticked for you. Strong matches whose
+        // releases differ are ticked but stay under Needs your decision; weak matches wait for you to tick them.
+        Analysis = App.AnalysisService.Get(result.Track.Path);
+        State = App.AnalysisService.GetState(result.Track.Path);
+        Rating = App.Ratings.Get(result.Track.Path) ?? result.Track.Current.Rating;
+
+        // Tagr's own pick is ticked; Apply writes it if it changes anything (including a BPM analysed later).
+        _isAccepted = result.Status == MatchStatus.Confident;
     }
 
     public MatchResult Result { get; }
@@ -91,15 +94,17 @@ public sealed class MatchRow : ObservableObject
 
     private static string Hint(params string?[] options) => options.FirstOrDefault(o => !string.IsNullOrWhiteSpace(o)) ?? Dash;
 
-    public string StatusText => Section switch
+    public bool IsLookedUp => Result.Reason != ReviewViewModel.NotLookedUp;
+
+    public string StatusText => !IsLookedUp ? "Not looked up" : Section switch
     {
-        ReviewSection.NeedsDecision => "Needs decision",
+        ReviewSection.NeedsDecision => "Check",
         ReviewSection.Ready => "Ready",
-        ReviewSection.NoMatch => "No match",
+        ReviewSection.NoMatch => "No changes",
         _ => "Up to date",
     };
 
-    public Microsoft.UI.Xaml.Media.Brush StatusBrush => (Microsoft.UI.Xaml.Media.Brush)Microsoft.UI.Xaml.Application.Current.Resources[Section switch
+    public Microsoft.UI.Xaml.Media.Brush StatusBrush => (Microsoft.UI.Xaml.Media.Brush)Microsoft.UI.Xaml.Application.Current.Resources[!IsLookedUp ? "SystemFillColorNeutralBrush" : Section switch
     {
         ReviewSection.NeedsDecision => "SystemFillColorCautionBrush",
         ReviewSection.Ready => "AccentFillColorDefaultBrush",
@@ -155,7 +160,21 @@ public sealed class MatchRow : ObservableObject
     private TagData? MatchedTags => Selected is { } s ? TagMerger.Merge(Track.Current, s.Tags, _mode) : null;
 
     /// <summary>The tags that Apply would write: the chosen match (if any) with typed-in values on top.</summary>
-    public TagData? Proposed => MatchedTags is { } m ? _edits.ApplyTo(m) : HasEdits ? _edits.ApplyTo(Track.Current) : null;
+    public TagData? Proposed => WithBpm(MatchedTags is { } m ? _edits.ApplyTo(m) : HasEdits ? _edits.ApplyTo(Track.Current) : null);
+
+    // The detected tempo goes in the BPM tag too (whole beats, as ID3 stores it).
+    private TagData? WithBpm(TagData? tags)
+    {
+        if (tags is null) return null;
+        if (Analysis?.Bpm is { } bpm) tags = tags with { Bpm = (uint)Math.Round(bpm) };
+        if (App.Ratings.Get(Track.Path) is { } stars) tags = tags with { Rating = stars };
+        return tags;
+    }
+
+    protected override void OnAnalysisChanged() => RaiseProposalChanged();
+
+    /// <summary>A match was picked (the match box and changes line are left blank otherwise).</summary>
+    public bool HasProposal => Proposed is not null;
 
     public bool HasChanges => Proposed is { } p && !TagWriter.Same(Track.Current, p);
 
@@ -168,11 +187,11 @@ public sealed class MatchRow : ObservableObject
     {
         get
         {
-            if (Proposed is null) return Section == ReviewSection.NoMatch ? "Not found. Type the tags in yourself." : "Choose a match";
+            if (Proposed is null) return "";
             var changed = Changes().Select(c => c.Name).ToList();
             var text = changed.Count switch
             {
-                0 => "Already up to date",
+                0 => "",
                 1 => $"1 change: {changed[0]}",
                 _ => $"{changed.Count} changes: {string.Join(", ", changed)}",
             };
@@ -185,7 +204,7 @@ public sealed class MatchRow : ObservableObject
     {
         get
         {
-            if (Proposed is null) return Section == ReviewSection.NoMatch ? Reason : "Choose a match from the list.";
+            if (Proposed is null) return IsLookedUp ? Reason : "";
             var lines = Changes().Select(c => $"{c.Name}: {c.Before ?? Dash} → {c.After ?? Dash}").ToList();
             return lines.Count == 0 ? "The file already has these tags." : string.Join("\n", lines);
         }
@@ -265,6 +284,7 @@ public sealed class MatchRow : ObservableObject
         OnPropertyChanged(nameof(GenrePlaceholder));
         OnPropertyChanged(nameof(ScoreText));
         OnPropertyChanged(nameof(HasChanges));
+        OnPropertyChanged(nameof(HasProposal));
         OnPropertyChanged(nameof(HasEdits));
         OnPropertyChanged(nameof(CanAccept));
         RaiseShownChanged();

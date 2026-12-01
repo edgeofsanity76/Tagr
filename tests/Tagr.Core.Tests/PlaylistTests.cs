@@ -24,15 +24,31 @@ public class PlaylistTests
     public void Fills_close_to_the_target_without_going_far_over()
     {
         var target = TimeSpan.FromHours(1);
-        var playlist = PlaylistBuilder.Build(Library(200), new PlaylistRequest(Theme("Anything (no theme)"), Everyone, target));
+        var playlist = PlaylistBuilder.Build(Library(200), new PlaylistRequest(Theme("Anything"), Everyone, target));
 
         Assert.InRange(playlist.Total, target - TimeSpan.FromMinutes(4), target + PlaylistBuilder.Overrun);
     }
 
     [Fact]
+    public void Size_limit_stops_first_and_is_never_exceeded()
+    {
+        // The test songs aren't on disk, so each one counts as its analysis files only.
+        var each = Tagr.Core.Rekordbox.UsbSize.Overhead(TimeSpan.FromMinutes(3.5));
+        var request = new PlaylistRequest(Theme("Anything"), Everyone, TimeSpan.FromHours(3)) { TargetBytes = each * 5 + 10 };
+        var playlist = PlaylistBuilder.Build(Library(200), request);
+
+        Assert.Equal(5, playlist.Tracks.Count);
+        Assert.True(playlist.StoppedBySize);
+        Assert.True(playlist.Bytes <= request.TargetBytes);
+
+        var sizeOnly = PlaylistBuilder.Build(Library(200), request with { LimitTime = false, TargetBytes = each * 40 });
+        Assert.Equal(40, sizeOnly.Tracks.Count);
+    }
+
+    [Fact]
     public void Same_artist_never_plays_twice_in_a_row()
     {
-        var playlist = PlaylistBuilder.Build(Library(300), new PlaylistRequest(Theme("Anything (no theme)"), Everyone, TimeSpan.FromHours(3), Seed: 7));
+        var playlist = PlaylistBuilder.Build(Library(300), new PlaylistRequest(Theme("Anything"), Everyone, TimeSpan.FromHours(3), Seed: 7));
 
         for (var i = 1; i < playlist.Tracks.Count; i++)
             Assert.NotEqual(playlist.Tracks[i - 1].Artist, playlist.Tracks[i].Artist);
@@ -61,6 +77,37 @@ public class PlaylistTests
     }
 
     [Fact]
+    public void Strict_theme_uses_only_fitting_songs_and_a_loose_one_mixes_others_in()
+    {
+        var library = Library(100); // pop songs with no Christmas words
+        library.Add(Song("Wham!", "Last Christmas", 1984));
+        library.Add(Song("Mariah Carey", "All I Want for Christmas Is You", 1994));
+        var christmas = Theme("Christmas");
+        var target = TimeSpan.FromHours(2);
+
+        var strict = PlaylistBuilder.Build(library, new PlaylistRequest(christmas, Everyone, target) { Strictness = 1 });
+        var loose = PlaylistBuilder.Build(library, new PlaylistRequest(christmas, Everyone, target) { Strictness = 0.3 });
+
+        Assert.Equal(2, strict.Tracks.Count);
+        Assert.Equal(2, loose.ThemeMatches);
+        Assert.True(loose.Tracks.Count > 20, "a loose theme fills the time with other songs");
+        Assert.Contains(loose.Tracks.Take(6), t => t.Title.Contains("Christmas")); // fitting songs still come first
+        Assert.All(loose.Tracks.Where(t => !t.FitsTheme), t => Assert.StartsWith("Outside the theme", t.Reason));
+    }
+
+    [Fact]
+    public void Loose_decade_night_lets_in_nearby_years()
+    {
+        var eighties = Theme("80s night");
+        var strict = PlaylistBuilder.Rank(Library(200), new PlaylistRequest(eighties, Everyone, TimeSpan.FromHours(2)));
+        var loose = PlaylistBuilder.Rank(Library(200), new PlaylistRequest(eighties, Everyone, TimeSpan.FromHours(2)) { Strictness = 0.2 });
+
+        Assert.All(strict, r => Assert.InRange((int)r.Track.Current.Year!.Value, 1980, 1989));
+        Assert.Contains(loose, r => r.Track.Current.Year == 1991);
+        Assert.True(loose.First(r => r.Track.Current.Year == 1991).Score < loose.First(r => r.Track.Current.Year == 1985).Score);
+    }
+
+    [Fact]
     public void Christmas_songs_are_kept_out_of_a_birthday_party()
     {
         var library = Library(100);
@@ -86,10 +133,26 @@ public class PlaylistTests
         // In 2026 a 45-60 crowd was 12-25 between 1978 and 2006.
         var library = new[] { Song("Old", "Hit", 1990), Song("New", "Hit", 2024) };
 
-        var ranked = PlaylistBuilder.Rank(library, new PlaylistRequest(Theme("Anything (no theme)"), CrowdNamed("45-60"), TimeSpan.FromHours(1), CurrentYear: 2026));
+        var ranked = PlaylistBuilder.Rank(library, new PlaylistRequest(Theme("Anything"), CrowdNamed("45-60"), TimeSpan.FromHours(1), CurrentYear: 2026));
 
         Assert.Equal("Old", ranked[0].Artist);
         Assert.Equal((1978, 2006), CrowdNamed("45-60").Window(2026));
+    }
+
+    [Fact]
+    public void Several_age_groups_favour_each_of_their_eras()
+    {
+        // In 2026: 18-30 loved 2008-2033, 45-60 loved 1978-2006; 1960 fits neither.
+        var library = new[] { Song("Seventies", "Hit", 1990), Song("Now", "Hit", 2020), Song("Sixties", "Hit", 1960) };
+        var request = new PlaylistRequest(Theme("Anything"), Everyone, TimeSpan.FromHours(1), CurrentYear: 2026)
+        {
+            Crowds = [CrowdNamed("18-30"), CrowdNamed("45-60")],
+        };
+
+        var ranked = PlaylistBuilder.Rank(library, request);
+
+        Assert.Equal("Sixties", ranked[^1].Artist);
+        Assert.Equal(ranked[0].Score, ranked[1].Score, 3); // both groups' songs count the same
     }
 
     [Fact]
@@ -105,7 +168,7 @@ public class PlaylistTests
             [PlaylistBuilder.SongKey(rude)] = new(990_000, true),
         };
 
-        var ranked = PlaylistBuilder.Rank([hit, flop, rude], new PlaylistRequest(Theme("Anything (no theme)"), Everyone, TimeSpan.FromHours(1), AvoidExplicit: true), pop);
+        var ranked = PlaylistBuilder.Rank([hit, flop, rude], new PlaylistRequest(Theme("Anything"), Everyone, TimeSpan.FromHours(1), AvoidExplicit: true), pop);
 
         Assert.Equal(["Big Hit", "Deep Cut"], ranked.Select(r => r.Title));
     }
@@ -121,7 +184,7 @@ public class PlaylistTests
             Song("DJ", "Megamix", minutes: 25),
         };
 
-        var ranked = PlaylistBuilder.Rank(library, new PlaylistRequest(Theme("Anything (no theme)"), Everyone, TimeSpan.FromHours(1)));
+        var ranked = PlaylistBuilder.Rank(library, new PlaylistRequest(Theme("Anything"), Everyone, TimeSpan.FromHours(1)));
 
         Assert.Empty(ranked); // the only full-length song is a Christmas song, which this theme avoids
         var christmas = PlaylistBuilder.Rank(library, new PlaylistRequest(Theme("Christmas"), Everyone, TimeSpan.FromHours(1)));
@@ -132,7 +195,7 @@ public class PlaylistTests
     public void Regenerating_with_another_seed_gives_a_different_order()
     {
         var library = Library(300);
-        var request = new PlaylistRequest(Theme("Anything (no theme)"), Everyone, TimeSpan.FromHours(2));
+        var request = new PlaylistRequest(Theme("Anything"), Everyone, TimeSpan.FromHours(2));
 
         var a = PlaylistBuilder.Build(library, request with { Seed = 1 }).Tracks.Select(t => t.Title);
         var b = PlaylistBuilder.Build(library, request with { Seed = 2 }).Tracks.Select(t => t.Title);

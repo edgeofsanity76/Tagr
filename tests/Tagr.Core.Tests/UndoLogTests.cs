@@ -35,4 +35,11 @@ public class UndoLogTests
         Assert.True(TagWriter.Same(new TagData { Title = "", Year = 0 }, new TagData()));
         Assert.False(TagWriter.Same(new TagData { Year = 1995 }, new TagData()));
     }
+
+    [Fact]
+    public void Bpm_counts_as_a_change()
+    {
+        Assert.False(TagWriter.Same(new TagData { Bpm = 124 }, new TagData()));
+        Assert.True(TagWriter.Same(new TagData { Bpm = 0 }, new TagData()));
+    }
 }
