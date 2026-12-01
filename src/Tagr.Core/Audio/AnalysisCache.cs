@@ -12,11 +12,14 @@ public sealed class AnalysisCache(string? folder = null)
     public string Folder { get; } = folder ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tagr", "analysis");
 
-    /// <param name="detailed">Analyse again with the slower, more thorough tempo detection and replace the saved result.</param>
+    /// <param name="detailed">
+    /// Use the slower, more thorough tempo detection. A saved result is used if it was made that way too (a quick one
+    /// is replaced), so turning on detailed analysis doesn't analyse the whole library again on every run.
+    /// </param>
     public TrackAnalysis GetOrAnalyze(string audioPath, CancellationToken cancellationToken = default, Action<double>? progress = null, bool detailed = false)
     {
         var file = Resolve(audioPath);
-        if (!detailed && TryRead(file) is { } cached) return cached;
+        if (TryRead(file) is { } cached && (cached.Detailed || !detailed)) return cached;
 
         var analysis = TrackAnalyzer.Analyze(audioPath, cancellationToken, progress, detailed);
         try
@@ -111,6 +114,7 @@ public sealed class AnalysisCache(string? folder = null)
         foreach (var v in a.SeekIndex) w.Write(v);
         // Added later, at the end so older entries still read: how clear the downbeat was.
         if (a.Tempo is { } d) { w.Write(d.DownbeatMargin); w.Write(d.FirstKickOffset); w.Write(d.DownbeatAligned); }
+        w.Write(a.Detailed ? (byte)2 : (byte)1);
     }
 
     private static TrackAnalysis? TryRead(string file)
@@ -137,9 +141,11 @@ public sealed class AnalysisCache(string? folder = null)
             for (var i = 0; i < seek.Length; i++) seek[i] = r.ReadUInt32();
             if (tempo is not null && r.BaseStream.Position + 13 <= r.BaseStream.Length)
                 tempo = tempo with { DownbeatMargin = r.ReadDouble(), FirstKickOffset = r.ReadInt32(), DownbeatAligned = r.ReadBoolean() };
+            // How it was made. Entries saved before this was recorded were made with the default (detailed) setting.
+            var detailed = r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() == 2 : true;
             return new TrackAnalysis
             {
-                Duration = duration, Tempo = tempo, Key = key, Detail = detail, ColorDetail = color, Preview = preview, TinyPreview = tiny, SeekIndex = seek,
+                Detailed = detailed, Duration = duration, Tempo = tempo, Key = key, Detail = detail, ColorDetail = color, Preview = preview, TinyPreview = tiny, SeekIndex = seek,
             };
         }
         catch (Exception ex) when (ex is IOException or EndOfStreamException or UnauthorizedAccessException)

@@ -28,6 +28,9 @@ public sealed record TrackAnalysis
     /// all zero for constant bitrate, where the player can work positions out), then the audio length in bytes.
     /// </summary>
     public required uint[] SeekIndex { get; init; }
+
+    /// <summary>Made with the detailed (slower, more thorough) tempo detection.</summary>
+    public bool Detailed { get; init; }
 }
 
 /// <summary>
@@ -44,11 +47,16 @@ public static class TrackAnalyzer
     /// Slower, more thorough tempo detection: a finer search, tried on several onset curves (all bands, bass only,
     /// mids and treble, treble only), keeping the clearest result.
     /// </param>
-    public static TrackAnalysis Analyze(string path, CancellationToken cancellationToken = default, Action<double>? progress = null, bool detailed = false)
+    /// <param name="timings">When given, filled with the seconds each stage took (decode, dsp, waveforms, tempo, detailed, key, seek).</param>
+    public static TrackAnalysis Analyze(string path, CancellationToken cancellationToken = default, Action<double>? progress = null, bool detailed = false,
+        IDictionary<string, double>? timings = null)
     {
-        using var mp3 = new NLayer.MpegFile(path);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        double decodeSeconds = 0;
+        void Lap(string stage) { if (timings is null) return; timings[stage] = timings.TryGetValue(stage, out var t) ? t + clock.Elapsed.TotalSeconds : clock.Elapsed.TotalSeconds; clock.Restart(); }
+        using var mp3 = Mp3Decoder.Open(path);
         var rate = mp3.SampleRate;
-        var channels = Math.Max(1, mp3.Channels);
+        var channels = mp3.Channels;
         var samplesPerFrame = rate / (double)FramesPerSecond;
 
         // One-pole filters split the signal into bass, mids and treble.
@@ -76,12 +84,15 @@ public static class TrackAnalyzer
 
         var buffer = new float[8192 * channels];
         int read;
-        var length = Math.Max(1L, mp3.Length);
         var chunks = 0;
-        while ((read = mp3.ReadSamples(buffer, 0, buffer.Length)) > 0)
+        while (true)
         {
+            var before = clock.Elapsed.TotalSeconds;
+            read = mp3.Read(buffer);
+            decodeSeconds += clock.Elapsed.TotalSeconds - before;
+            if (read <= 0) break;
             cancellationToken.ThrowIfCancellationRequested();
-            if (progress is not null && ++chunks % 16 == 0) progress(Math.Clamp(mp3.Position / (double)length, 0, 1));
+            if (progress is not null && ++chunks % 16 == 0) progress(mp3.Fraction);
             for (var i = 0; i + channels - 1 < read; i += channels)
             {
                 double s = 0;
@@ -116,6 +127,8 @@ public static class TrackAnalyzer
             }
         }
 
+        Lap("decode+dsp");
+        if (timings is not null) { timings["decode"] = decodeSeconds; timings["dsp"] = timings["decode+dsp"] - decodeSeconds; timings.Remove("decode+dsp"); }
         var frames = peaks.Count;
         var duration = TimeSpan.FromSeconds(frames / (double)FramesPerSecond);
 
@@ -139,6 +152,7 @@ public static class TrackAnalyzer
             color[f] = (ushort)((r << 13) | (g << 10) | (b << 7) | (height << 2));
         }
 
+        Lap("waveforms");
         // Onset curve: how much each band's level jumps up (log scale), with the bass counting double for the beat.
         var onset = new float[frames];
         var bassOnset = new float[frames];
@@ -151,7 +165,9 @@ public static class TrackAnalyzer
             bassOnset[f] = (float)dl;
         }
         var tempo = TempoDetector.Detect(onset, FramesPerSecond, bassOnset, detailed);
-        if (detailed)
+        Lap("tempo");
+        // The other curves only replace a result they beat, and confidence tops out at 1: a sure result can't be beaten.
+        if (detailed && tempo is not { Confidence: >= 1 })
         {
             var upper = new float[frames];
             var treble = new float[frames];
@@ -164,18 +180,23 @@ public static class TrackAnalyzer
                 if (TempoDetector.Detect(curve, FramesPerSecond, bassOnset, detailed: true) is { } t
                     && (tempo is null || t.Confidence > tempo.Confidence))
                     tempo = t;
+            Lap("detailed");
         }
+        var key = KeyDetector.FromChroma(chroma.Chroma);
+        var seek = Mp3FrameIndex.SeekIndex(path, 400);
+        Lap("seek+key");
 
         return new TrackAnalysis
         {
             Duration = duration,
             Tempo = tempo,
-            Key = KeyDetector.FromChroma(chroma.Chroma),
+            Key = key,
             Detail = detail,
             ColorDetail = color,
             Preview = Columns(detail, 400, 31),
             TinyPreview = Columns(detail, 100, 15),
-            SeekIndex = Mp3FrameIndex.SeekIndex(path, 400),
+            SeekIndex = seek,
+            Detailed = detailed,
         };
     }
 

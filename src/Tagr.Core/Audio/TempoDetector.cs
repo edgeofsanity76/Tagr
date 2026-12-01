@@ -46,6 +46,9 @@ public static class TempoDetector
 {
     public const double MinBpm = 70, MaxBpm = 180;
 
+    /// <summary>How many of the best peaks of the 0.01-BPM search the detailed search looks at more finely.</summary>
+    internal static int RefinePeaks { get; set; } = 16;
+
     /// <summary>Below this the beat is too unclear to trust, and no grid is written (equals a rival margin of 1.25).</summary>
     public const double MinConfidence = 0.5;
 
@@ -106,10 +109,26 @@ public static class TempoDetector
 
         // 2. Refine tempo and phase with a comb across the whole track (handles tempos between whole frames).
         double bestBpm = coarseBpm, bestPhase = 0, bestComb = double.MinValue;
-        for (var bpm = coarseBpm * 0.97; bpm <= coarseBpm * 1.03; bpm += detailed ? 0.002 : 0.01)
+        var steps = new List<(double Bpm, double Comb)>();
+        for (var bpm = coarseBpm * 0.97; bpm <= coarseBpm * 1.03; bpm += 0.01)
         {
             var (phase, comb) = BestPhase(env, rate, bpm);
+            steps.Add((bpm, comb));
             if (comb > bestComb) { bestComb = comb; bestBpm = bpm; bestPhase = phase; }
+        }
+        if (detailed)
+        {
+            // Finer steps (0.002 BPM), but only around the best peaks of the 0.01 search rather than across the whole
+            // range: the same answer in a fifth of the time.
+            var peaks = Enumerable.Range(0, steps.Count)
+                .Where(i => (i == 0 || steps[i].Comb >= steps[i - 1].Comb) && (i == steps.Count - 1 || steps[i].Comb >= steps[i + 1].Comb))
+                .OrderByDescending(i => steps[i].Comb).Take(RefinePeaks);
+            foreach (var i in peaks)
+                for (var bpm = steps[i].Bpm - 0.01; bpm <= steps[i].Bpm + 0.01 + 1e-9; bpm += 0.002)
+                {
+                    var (phase, comb) = BestPhase(env, rate, bpm);
+                    if (comb > bestComb) { bestComb = comb; bestBpm = bpm; bestPhase = phase; }
+                }
         }
 
         // Songs are usually made at a whole-number tempo; use it if it fits the music just as well.
