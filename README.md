@@ -1,46 +1,36 @@
 # Tagr
 
-Tagr tidies an MP3 library on Windows and gets it ready for DJing.
-
-- **Fix tags**: looks every song up online and makes titles, artists, albums, years and genres consistent.
-- **Analyze**: finds each song's BPM, beat grid, key, waveform and a popularity rating.
-- **Playlists**: build playlists by hand, or let Tagr make one for an event, an age group, a length or a USB stick size.
-- **USB export**: write playlists to a USB stick that DJ players read directly, with waveforms, beat grids and cover art. No other software needed.
+Tagr is a Windows app for DJs that fixes the tags on your MP3s, analyzes BPM, key and waveforms, builds playlists, and exports them to a USB stick for Pioneer DJ players. You don't need Rekordbox.
 
 ## Download
 
-Get `Tagr-<version>-win-x64.zip` from the [latest release](../../releases/latest), unzip it anywhere and run `Tagr.exe`. Nothing else needs installing. Each download has a `.sha256` file if you want to check it.
+Get `Tagr-<version>-win-x64.zip` from the [latest release](../../releases/latest), unzip it anywhere and run `Tagr.exe`. You don't need to install anything else.
 
-Needs Windows 10 (1809) or later.
+## What it does
 
-## Quick start
+- **Library**: add your music folders, then browse, sort and filter songs, or switch to album tiles.
+- **Analyze & Tag**:
+  - **Scan** looks each song up online (Deezer by default) and corrects the title, artist, album, year and genre, using the earliest release year.
+  - **Analyze** works out BPM, key, beat grid, waveform and a popularity star rating.
+  - Undo reverses any update.
+- **Playlists**: make your own playlists, or use **Smart playlist** to build one for an event (theme, crowd age, length, or size so it fits on a stick).
+- **Export**: copy to a folder, save as M3U or Rekordbox XML, or write a Rekordbox USB stick with waveforms, beat grids and cover art.
+- **Beat grid editor**: fix grids by hand. Right-click songs and choose Beat grid > Edit.
 
-1. **Library**: press **Add folder** and choose your music folders.
-2. **Analyze & Tag**: press **Scan** to look the songs up, check the suggested changes, then apply them. **Undo** puts the files back as they were.
-3. **Playlists** or **Smart playlist**: make a playlist, then export it to a USB stick or a folder, or save it as M3U or Rekordbox XML.
-4. Right-click any song for more: play, analyze, edit its beat grid, add it to a playlist.
+## Build it yourself
 
-Settings, analysis results and undo history are kept in `%LocalAppData%\Tagr`.
-
-## Building
-
-Needs the .NET 10 SDK.
+You need Windows 10 or later and the .NET 10 SDK.
 
 ```powershell
 dotnet test tests/Tagr.Core.Tests
 dotnet run --project src/Tagr.App -p:Platform=x64
 ```
 
-- `src/Tagr.Core`: everything except the UI (scanning, matching, analysis, playlists, USB export), with tests in `tests/Tagr.Core.Tests`.
-- `src/Tagr.App`: the WinUI 3 app.
-
-## Releasing
-
-Tag a commit and push the tag:
+## Release
 
 ```powershell
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
-The [Release workflow](.github/workflows/release.yml) tests, builds and zips Tagr, then publishes a GitHub release. The base version for local builds is in `Directory.Build.props`.
+The [release workflow](.github/workflows/release.yml) builds the app, runs the tests and publishes the zip to GitHub Releases.
