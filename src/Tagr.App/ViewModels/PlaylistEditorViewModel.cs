@@ -6,6 +6,9 @@ using Tagr.Core.Playlists;
 namespace Tagr.App.ViewModels;
 
 /// <summary>One song in a playlist.</summary>
+/// <summary>A playlist to export: its name and songs.</summary>
+public sealed record ExportPlaylist(string Name, IReadOnlyList<RankedTrack> Tracks);
+
 public sealed class PlaylistRow : AnalysedRow
 {
     public PlaylistRow(RankedTrack track)
@@ -137,6 +140,8 @@ public abstract class PlaylistEditorViewModel : ObservableObject
 
     public void ReportSaved(string path) => StatusText = $"Saved {System.IO.Path.GetFileName(path)}";
 
+    public void ReportStatus(string text) => StatusText = text;
+
     public bool IsSaved(string name) => Store.Exists(name);
 
     public virtual void SaveCurrent()
@@ -220,18 +225,41 @@ public abstract class PlaylistEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(SavedPlaylists));
     }
 
-    /// <summary>Copies the songs as plain files into a folder named after the playlist.</summary>
-    public async Task ExportToFolderAsync(string root)
+    /// <summary>The playlist being edited, for the export commands.</summary>
+    public IReadOnlyList<ExportPlaylist> CurrentForExport() => [new(SafeName, Rows.Select(r => r.Track).ToList())];
+
+    /// <summary>Saved playlists with their songs (library songs where known), for exporting several at once.</summary>
+    public async Task<IReadOnlyList<ExportPlaylist>> LoadForExportAsync(IEnumerable<SavedPlaylist> saved)
     {
-        if (Rows.Count == 0) return;
+        var library = App.Library.AllTracks;
+        var list = saved.ToList();
+        return await Task.Run(() => list.Select(p =>
+        {
+            IReadOnlyList<string> paths;
+            try { paths = PlaylistReader.ReadM3u(p.Path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { paths = []; }
+            return new ExportPlaylist(p.Name, PlaylistTracks.Resolve(paths, library).Select(t => new RankedTrack(t, 0, "")).ToList());
+        }).ToList());
+    }
+
+    /// <summary>Copies each playlist's songs as plain files into a folder named after it.</summary>
+    public async Task ExportToFolderAsync(string root, IReadOnlyList<ExportPlaylist> playlists)
+    {
+        if (playlists.All(p => p.Tracks.Count == 0)) return;
         Cts = new CancellationTokenSource();
         IsBusy = true;
         try
         {
-            var tracks = Rows.Select(r => r.Track).ToList();
-            var progress = new Progress<(int Done, int Total)>(p => StatusText = $"Copying {p.Done:N0} of {p.Total:N0}");
-            var result = await Task.Run(() => FolderExport.ExportAsync(root, PlaylistName, tracks, progress, Cts.Token));
-            StatusText = $"Copied {result.Songs:N0} songs to {result.Folder}";
+            var songs = 0;
+            foreach (var playlist in playlists)
+            {
+                var progress = new Progress<(int Done, int Total)>(p => StatusText = $"{playlist.Name}: copying {p.Done:N0} of {p.Total:N0}");
+                var result = await Task.Run(() => FolderExport.ExportAsync(root, playlist.Name, playlist.Tracks, progress, Cts.Token));
+                songs += result.Songs;
+            }
+            StatusText = playlists.Count == 1
+                ? $"Copied {songs:N0} songs to {System.IO.Path.Combine(root, PlaylistStore.SafeName(playlists[0].Name))}"
+                : $"Copied {playlists.Count:N0} playlists ({songs:N0} songs) to {root}";
         }
         catch (OperationCanceledException)
         {
@@ -249,28 +277,30 @@ public abstract class PlaylistEditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>Copies the songs to a drive and writes the Rekordbox database and analysis files.</summary>
+    /// <summary>Copies the songs to a drive and writes the Rekordbox database and analysis files, all playlists in one go.</summary>
     /// <param name="skip">Songs to leave out (ones the user chose to skip because they aren't analysed).</param>
-    public async Task ExportToUsbAsync(string driveRoot, IReadOnlySet<string>? skip = null)
+    public async Task ExportToUsbAsync(string driveRoot, IReadOnlyList<ExportPlaylist> playlists, Tagr.Core.Rekordbox.UsbExportOptions options, IReadOnlySet<string>? skip = null)
     {
-        if (Rows.Count == 0) return;
+        if (playlists.All(p => p.Tracks.Count == 0)) return;
         Cts = new CancellationTokenSource();
         IsBusy = true;
         try
         {
-            var playlist = new Tagr.Core.Rekordbox.UsbPlaylist(SafeName,
-                Rows.Select(r => r.Track.Track).Where(t => skip is null || !skip.Contains(t.Path)).ToList());
+            var usb = playlists.Select(p => new Tagr.Core.Rekordbox.UsbPlaylist(p.Name,
+                p.Tracks.Select(r => r.Track).Where(t => skip is null || !skip.Contains(t.Path)).ToList())).ToList();
             var progress = new Progress<(int Done, int Total, string Step)>(p =>
                 StatusText = p.Done < p.Total ? $"{p.Step} {p.Done:N0} of {p.Total:N0}" : p.Step);
             var result = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExportAsync(
-                driveRoot, [playlist], progress, Cts.Token, App.Analysis, App.Settings.MaxParallelism, PlayerLayoutSettings.Current(), BeatGrids.ShiftsForExport(), BeatGrids.EditsForExport(), ArtworkResizer.Resize));
-            StatusText = $"Exported {result.Tracks:N0} songs to {driveRoot}";
+                driveRoot, usb, progress, Cts.Token, App.Analysis, App.Settings.MaxParallelism, PlayerLayoutSettings.Current(),
+                BeatGrids.ShiftsForExport(), BeatGrids.EditsForExport(), ArtworkResizer.Resize, options));
+            var added = options.Mode == Tagr.Core.Rekordbox.UsbExportMode.Append ? "Added" : "Exported";
+            StatusText = $"{added} {usb.Count:N0} playlist{(usb.Count == 1 ? "" : "s")} ({result.Tracks:N0} songs, {result.Copied:N0} copied) to {driveRoot}";
         }
         catch (OperationCanceledException)
         {
             StatusText = "Stopped";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             StatusText = $"Couldn't export: {ex.Message}";
         }

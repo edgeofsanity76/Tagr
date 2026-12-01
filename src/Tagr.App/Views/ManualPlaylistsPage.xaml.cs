@@ -43,6 +43,26 @@ public sealed partial class ManualPlaylistsPage : Page
     private async void SaveM3u_Click(object sender, RoutedEventArgs e) => await _commands.SaveM3uAsync();
     private async void SaveRekordbox_Click(object sender, RoutedEventArgs e) => await _commands.SaveRekordboxXmlAsync();
 
+    /// <summary>The playlists selected in the list (several with Ctrl- or Shift-click), with their songs.</summary>
+    private async Task<IReadOnlyList<ExportPlaylist>?> SelectedForExportAsync()
+    {
+        var saved = SavedList.SelectedItems.OfType<SavedPlaylistItem>().Select(i => i.Playlist).ToList();
+        if (saved.Count == 0)
+        {
+            await _commands.ConfirmAsync("Nothing selected", "Select one or more playlists in the list (Ctrl- or Shift-click for several).", null);
+            return null;
+        }
+        // Save the playlist being edited first, so the export has its latest songs.
+        if (ViewModel.CanSave) ViewModel.SaveCurrent();
+        var lists = await ViewModel.LoadForExportAsync(saved);
+        return lists.Any(l => l.Tracks.Count > 0) ? lists : null;
+    }
+
+    private async void BulkUsb_Click(object sender, RoutedEventArgs e) { if (await SelectedForExportAsync() is { } l) await _commands.ExportUsbAsync(l); }
+    private async void BulkFolder_Click(object sender, RoutedEventArgs e) { if (await SelectedForExportAsync() is { } l) await _commands.ExportFolderAsync(l); }
+    private async void BulkM3u_Click(object sender, RoutedEventArgs e) { if (await SelectedForExportAsync() is { } l) await _commands.SaveM3uAsync(l); }
+    private async void BulkXml_Click(object sender, RoutedEventArgs e) { if (await SelectedForExportAsync() is { } l) await _commands.SaveRekordboxXmlAsync(l); }
+
     private void PlayRow_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is PlaylistRow row) _commands.PlayFrom(ViewModel.Rows.IndexOf(row));

@@ -28,6 +28,7 @@
             <Grid RowSpacing="8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="4" Padding="4,0,0,0">
@@ -40,7 +41,22 @@
                     <Button Click="Rename_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Rename the selected playlist">Rename</Button>
                     <Button Click="Delete_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Delete the selected playlist (the songs are kept)">Delete</Button>
                 </StackPanel>
-                <ListView Grid.Row="1" x:Name="SavedList" SelectionMode="Single"
+                <DropDownButton Grid.Row="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,0,0,0" ToolTipService.ToolTip="Export the selected playlists (Ctrl- or Shift-click to select several) to a USB drive, a folder, M3U files or one Rekordbox XML">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xEDE1;" FontSize="14" />
+                        <TextBlock Text="Export selected playlists" />
+                    </StackPanel>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="Bottom">
+                            <MenuFlyoutItem Text="Rekordbox USB…" Click="BulkUsb_Click" />
+                            <MenuFlyoutItem Text="Copy to folder…" Click="BulkFolder_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="M3U files…" Click="BulkM3u_Click" />
+                            <MenuFlyoutItem Text="Rekordbox XML…" Click="BulkXml_Click" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <ListView Grid.Row="2" x:Name="SavedList" SelectionMode="Extended"
                           ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
                           SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}" DisplayMemberPath="Label">
                 </ListView>
