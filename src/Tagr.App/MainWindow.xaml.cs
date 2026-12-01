@@ -46,6 +46,14 @@ public sealed partial class MainWindow : Window
         ((UIElement)sender).ReleasePointerCapture(e.Pointer);
     }
 
+    private void Waveform_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    {
+        if (Player.Current is not { } item) return;
+        var track = App.Library.AllTracks.FirstOrDefault(t => string.Equals(t.Path, item.Path, StringComparison.OrdinalIgnoreCase))
+                    ?? Tagr.Core.Scanning.LibraryScanner.ReadTrack(item.Path);
+        new Views.BeatGridWindow(track).Activate();
+    }
+
     private void Seek(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
         var element = (FrameworkElement)sender;

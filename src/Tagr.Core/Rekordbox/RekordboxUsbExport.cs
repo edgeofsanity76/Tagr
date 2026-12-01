@@ -31,7 +31,8 @@ public static class RekordboxUsbExport
         Audio.AnalysisCache? analysisCache = null,
         int maxParallelism = 4,
         PlayerLayout? layout = null,
-        IReadOnlyDictionary<string, double>? gridShifts = null)
+        IReadOnlyDictionary<string, double>? gridShifts = null,
+        IReadOnlyDictionary<string, Audio.TempoResult>? gridEdits = null)
     {
         var tracks = playlists.SelectMany(p => p.Tracks)
             .Where(t => !t.HasError)
@@ -83,6 +84,8 @@ public static class RekordboxUsbExport
                 try
                 {
                     result = analysisCache.GetOrAnalyze(p.Track.Path, ct);
+                    // A grid set by hand in Tagr replaces the detected one (tempo and beats).
+                    if (gridEdits?.GetValueOrDefault(p.Track.Path.ToLowerInvariant()) is { } edited) result = result with { Tempo = edited };
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

@@ -11,6 +11,9 @@ public sealed record AnalysisSummary(double? Bpm, string? Key, string? Camelot, 
     /// <summary>The detected beat grid (for drawing it over the waveform), or null.</summary>
     public Tagr.Core.Audio.TempoResult? Tempo { get; init; }
     public double DurationSeconds { get; init; }
+
+    /// <summary>The colour waveform squeezed to <see cref="WaveformRenderer.OverviewColumns"/> columns, for drawing.</summary>
+    public ushort[] Overview { get; init; } = [];
 }
 
 public enum AnalysisPhase { None, Queued, Running, Failed }
@@ -85,7 +88,7 @@ public sealed class AnalysisService : ObservableObject
         var thread = new Thread(() =>
         {
             foreach (var path in todo)
-                if (App.Analysis.TryGet(path) is { } a) _arrived.Enqueue((path, Summarise(a)));
+                if (App.Analysis.TryGet(path) is { } a) _arrived.Enqueue((path, Summarise(a, path)));
             _ui.TryEnqueue(() => { Flush(); if (!IsRunning) _flush.Stop(); });
         })
         { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Tagr analysis cache" };
@@ -178,7 +181,7 @@ public sealed class AnalysisService : ObservableObject
                             last = f;
                             SetState(path, new AnalysisState(AnalysisPhase.Running, f));
                         }, detailed);
-                        _arrived.Enqueue((path, Summarise(a)));
+                        _arrived.Enqueue((path, Summarise(a, path)));
                         SetState(path, default);
                     }
                     catch (OperationCanceledException)
@@ -247,7 +250,7 @@ public sealed class AnalysisService : ObservableObject
                     last = f;
                     SetState(path, new AnalysisState(AnalysisPhase.Running, f));
                 }, detailed);
-                _arrived.Enqueue((path, Summarise(a)));
+                _arrived.Enqueue((path, Summarise(a, path)));
                 SetState(path, default);
             }
             catch (Exception ex)
@@ -317,10 +320,26 @@ public sealed class AnalysisService : ObservableObject
         OnPropertyChanged(nameof(StatusText));
     }
 
-    private static AnalysisSummary Summarise(TrackAnalysis a) =>
-        new(a.Tempo?.Bpm, a.Key?.Name, a.Key?.Camelot, a.Preview, a.Tempo is { IsConfident: false })
+    private static AnalysisSummary Summarise(TrackAnalysis a) => Summarise(a, null);
+
+    /// <summary>What the lists show; a grid set by hand replaces the detected tempo.</summary>
+    private static AnalysisSummary Summarise(TrackAnalysis a, string? path)
+    {
+        var edit = path is null ? null : BeatGrids.Edit(path);
+        var tempo = edit?.ToTempo() ?? a.Tempo;
+        return new(tempo?.Bpm, a.Key?.Name, a.Key?.Camelot, a.Preview, edit is null && a.Tempo is { IsConfident: false })
         {
-            Tempo = a.Tempo,
+            Tempo = tempo,
             DurationSeconds = a.Duration.TotalSeconds,
+            Overview = WaveformRenderer.Overview(a),
         };
+    }
+
+    /// <summary>Re-reads a song's analysis (after its grid was edited) so every list shows the new BPM.</summary>
+    public void Refresh(string path)
+    {
+        if (App.Analysis.TryGet(path) is not { } a) return;
+        _arrived.Enqueue((path, Summarise(a, path)));
+        Flush();
+    }
 }

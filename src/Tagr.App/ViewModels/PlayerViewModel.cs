@@ -66,7 +66,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         if (App.AnalysisService.Get(item.Path) is { Preview.Length: > 0 } a)
         {
             // The preview has 400 columns; a wider image gives the beat ticks room.
-            Waveform = AnalysedRow.Draw(a.Preview, 1600, 48, BeatGrids.Ticks(a, item.Path));
+            Waveform = a.Overview.Length > 0
+                ? WaveformRenderer.Draw(a.Overview, 1600, 48, BeatGrids.Ticks(a, item.Path).Where(t => t.Bar).Select(t => t.Fraction).ToList())
+                : AnalysedRow.Draw(a.Preview, 1600, 48);
             IsAnalyzing = false;
             return;
         }

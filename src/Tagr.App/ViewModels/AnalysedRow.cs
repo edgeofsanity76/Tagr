@@ -98,7 +98,9 @@ public abstract class AnalysedRow : ObservableObject
         : "Estimated from the music. Neighbouring keys on the Camelot wheel (one number either side, or the same number A/B) mix well.";
 
     /// <summary>The song's waveform overview, drawn like rekordbox's (blue, whiter where there's more treble).</summary>
-    public ImageSource? Waveform => _waveform ??= _analysis is { Preview.Length: > 0 } a ? Draw(a.Preview) : null;
+    public ImageSource? Waveform => _waveform ??= _analysis is { Overview.Length: > 0 } a
+        ? WaveformRenderer.Draw(a.Overview, WaveformWidth, WaveformHeight)
+        : _analysis is { Preview.Length: > 0 } p ? Draw(p.Preview) : null;
 
     public static WriteableBitmap Draw(byte[] preview, int width = WaveformWidth, int heightPx = WaveformHeight,
         IEnumerable<(double Fraction, bool Bar)>? ticks = null)

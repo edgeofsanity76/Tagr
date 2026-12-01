@@ -120,8 +120,6 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="{x:Bind ViewModel.TotalText, Mode=OneWay}" FontWeight="SemiBold" /><TextBlock Text="tracks" /></StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="{x:Bind ViewModel.CompleteText, Mode=OneWay}" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorSuccessBrush}" /><TextBlock Text="complete" Foreground="{ThemeResource SystemFillColorSuccessBrush}" /></StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="{x:Bind ViewModel.IssueText, Mode=OneWay}" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorCautionBrush}" /><TextBlock Text="incomplete" Foreground="{ThemeResource SystemFillColorCautionBrush}" /></StackPanel>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                 <AutoSuggestBox x:Name="SearchBox" Width="260" PlaceholderText="Search"

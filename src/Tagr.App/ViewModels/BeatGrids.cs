@@ -6,7 +6,30 @@ namespace Tagr.App.ViewModels;
 /// <summary>Corrections to a song's beat grid made by ear (saved in settings and used by the USB export).</summary>
 public static class BeatGrids
 {
-    public static double Shift(string path) => App.Settings.GridShifts.GetValueOrDefault(path.ToLowerInvariant());
+    public static double Shift(string path) =>
+        Edit(path) is null ? App.Settings.GridShifts.GetValueOrDefault(path.ToLowerInvariant()) : 0;
+
+    /// <summary>The grid set by hand in the grid editor, if any.</summary>
+    public static Tagr.Core.Settings.GridEdit? Edit(string path) => App.Settings.GridEdits.GetValueOrDefault(path.ToLowerInvariant());
+
+    /// <summary>Saves a hand-set grid (it replaces the detected grid and any nudges).</summary>
+    public static void Save(string path, double bpm, double firstBeatSeconds)
+    {
+        var key = path.ToLowerInvariant();
+        App.Settings.GridEdits[key] = new Tagr.Core.Settings.GridEdit { Bpm = bpm, FirstBeatSeconds = Math.Round(firstBeatSeconds, 4) };
+        App.Settings.GridShifts.Remove(key);
+        App.SaveSettings();
+        App.AnalysisService.Refresh(path);
+        App.Player.RefreshWaveform();
+    }
+
+    /// <summary>Hand-set grids for the export, by lower-case path.</summary>
+    public static IReadOnlyDictionary<string, TempoResult> EditsForExport() =>
+        App.Settings.GridEdits.ToDictionary(kv => kv.Key, kv => kv.Value.ToTempo());
+
+    /// <summary>Nudges for the export (songs with a hand-set grid have none).</summary>
+    public static IReadOnlyDictionary<string, double> ShiftsForExport() =>
+        App.Settings.GridShifts.Where(kv => !App.Settings.GridEdits.ContainsKey(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
 
     /// <summary>Moves the grid of these songs by <paramref name="seconds"/> (or half a beat when null).</summary>
     public static void Nudge(IEnumerable<string> paths, double? seconds)
@@ -35,7 +58,11 @@ public static class BeatGrids
 
     public static void Reset(IEnumerable<string> paths)
     {
-        foreach (var path in paths) App.Settings.GridShifts.Remove(path.ToLowerInvariant());
+        foreach (var path in paths)
+        {
+            App.Settings.GridShifts.Remove(path.ToLowerInvariant());
+            if (App.Settings.GridEdits.Remove(path.ToLowerInvariant())) App.AnalysisService.Refresh(path);
+        }
         App.SaveSettings();
         App.Player.RefreshWaveform();
     }
