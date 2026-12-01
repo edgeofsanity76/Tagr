@@ -7,9 +7,19 @@ public sealed partial class SettingsPage : Page
 {
     private readonly bool _loaded;
 
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        if (e.Parameter as string == "about")
+            Loaded += (_, _) => AboutCard.StartBringIntoView(new Microsoft.UI.Xaml.BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+    }
+
     public SettingsPage()
     {
         InitializeComponent();
+        AboutVersion.Text = $"Version {AppInfo.Version}";
+        AboutDescription.Text = AppInfo.Description;
+        AboutLink.NavigateUri = new Uri(AppInfo.ProjectUrl);
 
         var providers = App.Providers.All;
         foreach (var p in providers)

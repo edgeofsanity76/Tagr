@@ -18,8 +18,9 @@
 
         <Grid x:Name="AppTitleBar" Padding="16,0,0,0">
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <FontIcon Glyph="&#xE8D6;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                <TextBlock Text="Tagr" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                <Image Source="ms-appx:///Assets/Tagr.png" Width="18" Height="18" />
+                <TextBlock x:Name="TitleText" Text="Tagr" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                <TextBlock x:Name="VersionText" Opacity="0.6" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" />
             </StackPanel>
         </Grid>
 
@@ -44,6 +45,11 @@
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Shuffle" Foreground="{ThemeResource NavSmartBrush}" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem Content="About" Tag="about" ToolTipService.ToolTip="Version, credits and project page">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE946;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
             <Frame x:Name="ContentFrame" SizeChanged="ContentFrame_SizeChanged" />
         </NavigationView>
 
@@ -145,5 +151,18 @@
                             ToolTipService.ToolTip="Volume" />
                 </StackPanel>
             </Grid>
-        </Border>    </Grid>
+        </Border>
+
+        <!-- Splash: shown while the library loads, then fades out. -->
+        <Grid x:Name="Splash" Grid.RowSpan="4" Background="{ThemeResource AppBackgroundBrush}">
+            <Grid.OpacityTransition><ScalarTransition Duration="0:0:0.35" /></Grid.OpacityTransition>
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+                <Image Source="ms-appx:///Assets/Tagr-512.png" Width="128" Height="128" />
+                <TextBlock Text="Tagr" HorizontalAlignment="Center" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                <TextBlock x:Name="SplashVersion" HorizontalAlignment="Center" Opacity="0.6" />
+                <ProgressRing IsActive="True" Width="28" Height="28" Margin="0,8,0,0" />
+                <TextBlock x:Name="SplashStatus" Text="Loading your library…" HorizontalAlignment="Center" Opacity="0.7" />
+            </StackPanel>
+        </Grid>
+    </Grid>
 </Window>

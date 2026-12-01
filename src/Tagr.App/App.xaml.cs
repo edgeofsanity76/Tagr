@@ -105,9 +105,25 @@ public partial class App : Application
 
     public static void SaveSettings() => Store.Save(Settings);
 
+    /// <summary>Shows the window again when Tagr is started a second time (called from any thread).</summary>
+    public static void BringToFront()
+    {
+        var window = MainWindow;
+        window?.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } p)
+                p.Restore();
+            window.Activate();
+            SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
+        });
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Diagnostics.Log("Starting", null);
+        Diagnostics.Log($"Starting {AppInfo.Title} on {Environment.OSVersion}", null);
         MainWindow = new MainWindow();
         MainWindow.Closed += (_, _) => Shutdown();
         MainWindow.Activate();

@@ -73,6 +73,7 @@ public sealed partial class BeatGridWindow : Window
             ((FrameworkElement)((FrameworkElement)SongList.Parent).Parent).Visibility = Visibility.Collapsed;
         }
         ExtendsContentIntoTitleBar = false;
+        if (File.Exists(AppInfo.IconPath)) AppWindow.SetIcon(AppInfo.IconPath);
 
         _click.Source = MediaSource.CreateFromStream(ClickSound(), "audio/wav");
         _timer = DispatcherQueue.CreateTimer();

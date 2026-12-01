@@ -9,7 +9,7 @@
         <StackPanel Padding="32,8,32,24" Spacing="12" MaxWidth="820" HorizontalAlignment="Left">
             <StackPanel Spacing="2" Margin="0,0,0,8">
                 <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
-                <TextBlock Text="Where tags come from, how analysis runs, and what players show." Opacity="0.7" TextWrapping="Wrap" />
+                <TextBlock Text="Where tags come from, how analysis runs, and what players show. About Tagr is at the bottom." Opacity="0.7" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Style="{StaticResource CardStyle}">
@@ -84,6 +84,32 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
+            </Border>
+
+            <Border x:Name="AboutCard" Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Image Source="ms-appx:///Assets/Tagr-512.png" Width="88" Height="88" VerticalAlignment="Top" />
+                    <StackPanel Grid.Column="1" Spacing="6">
+                        <TextBlock Text="About Tagr" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="AboutVersion" Opacity="0.7" IsTextSelectionEnabled="True" />
+                        <TextBlock x:Name="AboutDescription" TextWrapping="Wrap" />
+                        <HyperlinkButton x:Name="AboutLink" Content="Project on GitHub" Padding="0" ToolTipService.ToolTip="Source code, releases and issues" />
+                        <TextBlock Text="Credits" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,6,0,0" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.8" LineHeight="20">
+                            <Run Text="TagLib# — reading and writing tags" /><LineBreak />
+                            <Run Text="NLayer — MP3 decoding for analysis" /><LineBreak />
+                            <Run Text="Deezer and MusicBrainz — song details and popularity" /><LineBreak />
+                            <Run Text="Deep Symmetry's crate-digger — documentation of the DJ player database and analysis formats" /><LineBreak />
+                            <Run Text="Windows App SDK and WinUI 3" />
+                        </TextBlock>
+                        <TextBlock TextWrapping="Wrap" Opacity="0.6" Style="{StaticResource CaptionTextBlockStyle}" Margin="0,6,0,0"
+                                   Text="Tagr isn't affiliated with or endorsed by any DJ equipment or software maker. Names of formats and services are used only to describe compatibility." />
+                    </StackPanel>
+                </Grid>
             </Border>
         </StackPanel>
     </ScrollViewer>

@@ -12,6 +12,10 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
+        Title = AppInfo.Title;
+        VersionText.Text = AppInfo.Version;
+        SplashVersion.Text = $"Version {AppInfo.Version}";
+        if (File.Exists(AppInfo.IconPath)) AppWindow.SetIcon(AppInfo.IconPath);
 
         Nav.SelectedItem = LibraryItem;
 
@@ -19,6 +23,30 @@ public sealed partial class MainWindow : Window
         // scan starts (or while a debugger stops on an exception inside the scan).
         if (App.Library.HasFolders)
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _ = App.Library.RescanAsync());
+        WatchSplash();
+    }
+
+    /// <summary>Hides the splash as soon as there is something to show: songs found, or the scan done (or no folders).</summary>
+    private void WatchSplash()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(100);
+        var started = false;
+        timer.Tick += (_, _) =>
+        {
+            started |= App.Library.IsScanning;
+            var ready = !App.Library.HasFolders || App.Library.AllTracks.Count > 0 || (started && !App.Library.IsScanning);
+            if (!ready) return;
+            timer.Stop();
+            Splash.Opacity = 0;
+            Splash.IsHitTestVisible = false;
+            var hide = DispatcherQueue.CreateTimer();
+            hide.Interval = TimeSpan.FromMilliseconds(400);
+            hide.IsRepeating = false;
+            hide.Tick += (_, _) => Splash.Visibility = Visibility.Collapsed;
+            hide.Start();
+        };
+        timer.Start();
     }
 
     public ViewModels.PlayerViewModel Player => App.Player;
@@ -83,16 +111,22 @@ public sealed partial class MainWindow : Window
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        var tag = (args.SelectedItem as NavigationViewItem)?.Tag as string;
+        if (tag == "about")
+        {
+            ContentFrame.Navigate(typeof(SettingsPage), "about");
+            return;
+        }
         var page = args.IsSettingsSelected
             ? typeof(SettingsPage)
-            : ((args.SelectedItem as NavigationViewItem)?.Tag as string) switch
+            : tag switch
             {
                 "review" => typeof(ReviewPage),
                 "playlists" => typeof(PlaylistsPage),
                 "manual" => typeof(ManualPlaylistsPage),
                 _ => typeof(LibraryPage),
             };
-        if (ContentFrame.CurrentSourcePageType != page)
+        if (ContentFrame.CurrentSourcePageType != page || args.IsSettingsSelected)
             ContentFrame.Navigate(page);
     }
 }
