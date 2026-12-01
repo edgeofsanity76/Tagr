@@ -5,7 +5,53 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Beat grid">
 
-    <Grid x:Name="Root" Background="{ThemeResource AppBackgroundBrush}" Padding="20" RowSpacing="12" KeyDown="Root_KeyDown">
+    <Grid x:Name="Root" Background="{ThemeResource AppBackgroundBrush}" Padding="20" ColumnSpacing="16" KeyDown="Root_KeyDown">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="ListColumn" Width="280" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- The songs being edited (when several were selected) -->
+        <Border Style="{StaticResource CardStyle}" Padding="8">
+            <Grid RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid ColumnSpacing="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="CountText" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="4,0,0,0" />
+                    <Button Grid.Column="1" Click="Previous_Click" ToolTipService.ToolTip="Previous song (Page Up)" AutomationProperties.Name="Previous song">
+                        <FontIcon Glyph="&#xE70E;" FontSize="12" />
+                    </Button>
+                    <Button Grid.Column="2" Click="Next_Click" ToolTipService.ToolTip="Next song (Page Down)" AutomationProperties.Name="Next song">
+                        <FontIcon Glyph="&#xE70D;" FontSize="12" />
+                    </Button>
+                </Grid>
+                <!-- For the songs ticked in the list -->
+                <StackPanel Grid.Row="1" Spacing="4">
+                    <TextBlock Text="Selected songs" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" Margin="4,0,0,0" />
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Content="Bar −1" Tag="-beat" Click="Bulk_Click" ToolTipService.ToolTip="Bar starts one beat earlier" />
+                        <Button Content="Bar +1" Tag="beat" Click="Bulk_Click" ToolTipService.ToolTip="Bar starts one beat later" />
+                        <Button Content="½ beat" Tag="half" Click="Bulk_Click" ToolTipService.ToolTip="Move the grid half a beat" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Content="×2" Tag="double" Click="Bulk_Click" ToolTipService.ToolTip="Double the tempo" />
+                        <Button Content="÷2" Tag="half-tempo" Click="Bulk_Click" ToolTipService.ToolTip="Halve the tempo" />
+                        <Button Content="Reset" Tag="reset" Click="Bulk_Click" ToolTipService.ToolTip="Back to the detected grid" />
+                    </StackPanel>
+                </StackPanel>
+                <ListView x:Name="SongList" Grid.Row="2" SelectionMode="Extended" SelectionChanged="SongList_SelectionChanged" />
+            </Grid>
+        </Border>
+
+        <Grid x:Name="Editor" Grid.Column="1" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -84,5 +130,6 @@
             <Button Content="Save" Style="{StaticResource AccentButtonStyle}" Click="Save_Click"
                     ToolTipService.ToolTip="Use this grid for the song (exports and BPM)" />
         </StackPanel>
+        </Grid>
     </Grid>
 </Window>

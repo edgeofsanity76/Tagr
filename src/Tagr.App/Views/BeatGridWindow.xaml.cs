@@ -21,7 +21,22 @@ namespace Tagr.App.Views;
 public sealed partial class BeatGridWindow : Window
 {
     private const int Fps = TrackAnalyzer.FramesPerSecond;
-    private readonly TrackFile _track;
+    private readonly IReadOnlyList<TrackFile> _tracks;
+    private TrackFile _track;
+    private int _index;
+
+    /// <summary>Each song's grid while editing (saved together with Save).</summary>
+    private sealed class State
+    {
+        public double Bpm;
+        public double First;
+        public bool Dirty;
+        public TempoResult? Detected;
+        public bool Estimated;
+    }
+
+    private readonly Dictionary<string, State> _states = new(StringComparer.OrdinalIgnoreCase);
+    private bool _loadingList;
     private readonly MediaPlayer _player = new();
     private readonly MediaPlayer _click = new();
     private readonly DispatcherQueueTimer _timer;
@@ -41,45 +56,183 @@ public sealed partial class BeatGridWindow : Window
     // The player plays on the same timeline as rekordbox, which is this much later than the analysis's.
     private static double PlayerToAnalysis(double seconds) => seconds - AnlzWriter.GridOffsetSeconds;
 
-    public BeatGridWindow(TrackFile track)
+    public BeatGridWindow(TrackFile track) : this([track], 0) { }
+
+    /// <summary>Edits the grids of several songs (from a multi-selection), starting with <paramref name="start"/>.</summary>
+    public BeatGridWindow(IReadOnlyList<TrackFile> tracks, int start)
     {
         InitializeComponent();
-        _track = track;
-        SongText.Text = $"{track.Current.Artist ?? track.ParsedName.Artist} – {track.Current.Title ?? track.ParsedName.Title}";
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 520));
+        _tracks = tracks;
+        _track = tracks[start];
+        var many = tracks.Count > 1;
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(many ? 1380 : 1100, 560));
+        if (!many)
+        {
+            ListColumn.Width = new GridLength(0);
+            ((FrameworkElement)SongList.Parent).Visibility = Visibility.Collapsed;
+            ((FrameworkElement)((FrameworkElement)SongList.Parent).Parent).Visibility = Visibility.Collapsed;
+        }
         ExtendsContentIntoTitleBar = false;
 
-        _player.Source = MediaSource.CreateFromUri(new Uri(track.Path));
         _click.Source = MediaSource.CreateFromStream(ClickSound(), "audio/wav");
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(25);
         _timer.Tick += (_, _) => OnTick();
         _timer.Start();
         Closed += (_, _) => { _timer.Stop(); _player.Dispose(); _click.Dispose(); };
-        _ = LoadAsync();
+        FillList();
+        Open(start);
     }
 
-    private async Task LoadAsync()
+    private static string Name(TrackFile t) =>
+        $"{t.Current.Artist ?? t.ParsedName.Artist} – {t.Current.Title ?? t.ParsedName.Title}";
+
+    private void FillList()
     {
-        _analysis = await Task.Run(() => App.Analysis.GetOrAnalyze(_track.Path, default, null, App.Settings.DetailedAnalysis));
-        _detected = _analysis.Tempo;
-        var heights = _analysis.ColorDetail.Select(v => (v >> 2) & 31).OrderBy(h => h).ToArray();
+        _loadingList = true;
+        var selected = SongList.SelectedItems.OfType<ListViewItem>().Select(i => (int)i.Tag).ToHashSet();
+        SongList.Items.Clear();
+        for (var i = 0; i < _tracks.Count; i++)
+        {
+            var t = _tracks[i];
+            var state = _states.GetValueOrDefault(t.Path);
+            var bpm = state?.Bpm ?? App.AnalysisService.Get(t.Path)?.Bpm;
+            var estimated = state?.Estimated ?? App.AnalysisService.Get(t.Path)?.BpmApprox == true;
+            var marks = (state?.Dirty == true ? "● " : "") + (estimated && state?.Dirty != true && BeatGrids.Edit(t.Path) is null ? "⚠ " : "");
+            var item = new ListViewItem
+            {
+                Tag = i,
+                Content = new StackPanel
+                {
+                    Children =
+                    {
+                        new TextBlock { Text = marks + Name(t), TextTrimming = TextTrimming.CharacterEllipsis },
+                        new TextBlock { Text = bpm is { } b ? $"{b:0.00} BPM" : "Not analyzed", Opacity = 0.6, FontSize = 12 },
+                    },
+                },
+            };
+            SongList.Items.Add(item);
+            if (selected.Contains(i) || (selected.Count == 0 && i == _index)) SongList.SelectedItems.Add(item);
+        }
+        CountText.Text = $"{_tracks.Count} songs";
+        _loadingList = false;
+    }
+
+    /// <summary>Switches to another song, keeping the grid being edited for this one.</summary>
+    private void Open(int index)
+    {
+        Stash();
+        _index = Math.Clamp(index, 0, _tracks.Count - 1);
+        _track = _tracks[_index];
+        SongText.Text = Name(_track);
+        _player.Pause();
+        PlayIcon.Glyph = "\uE768";
+        _player.Source = MediaSource.CreateFromUri(new Uri(_track.Path));
+        _analysis = null;
+        LoadingText.Visibility = Visibility.Visible;
+        WaveImage.Source = null;
+        _ = LoadAsync(_track);
+    }
+
+    private void Stash()
+    {
+        if (_analysis is null) return;
+        var state = _states.GetValueOrDefault(_track.Path);
+        if (state is null) return;
+        state.Bpm = _bpm;
+        state.First = _first;
+    }
+
+    private void MarkDirty()
+    {
+        if (_states.GetValueOrDefault(_track.Path) is not { } state) return;
+        state.Bpm = _bpm;
+        state.First = _first;
+        if (state.Dirty) return;
+        state.Dirty = true;
+        FillList();
+    }
+
+    /// <summary>The grid for a song: being edited, saved by hand, or detected. Null when it can't be analyzed.</summary>
+    private State? StateFor(TrackFile t, TrackAnalysis? a)
+    {
+        if (_states.TryGetValue(t.Path, out var known)) return known;
+        a ??= App.Analysis.TryGet(t.Path);
+        if (a is null) return null;
+        var edit = BeatGrids.Edit(t.Path);
+        var tempo = edit?.ToTempo() ?? a.Tempo;
+        var state = new State
+        {
+            Bpm = tempo?.Bpm ?? 120,
+            First = tempo is null ? 0 : BarStart(tempo),
+            Detected = a.Tempo,
+            Estimated = edit is null && a.Tempo is { IsConfident: false },
+        };
+        _states[t.Path] = state;
+        return state;
+    }
+
+    private async Task LoadAsync(TrackFile track)
+    {
+        var analysis = await Task.Run(() => App.Analysis.GetOrAnalyze(track.Path, default, null, App.Settings.DetailedAnalysis));
+        if (track != _track) return; // moved on to another song meanwhile
+        _analysis = analysis;
+        _detected = analysis.Tempo;
+        var heights = analysis.ColorDetail.Select(v => (v >> 2) & 31).OrderBy(h => h).ToArray();
         if (heights.Length > 0) _top = Math.Max(1, heights[(int)(heights.Length * 0.98)]);
-        var edit = BeatGrids.Edit(_track.Path);
-        var tempo = edit?.ToTempo() ?? _detected;
-        if (tempo is null)
-        {
-            _bpm = 120;
-            _first = 0;
-        }
-        else
-        {
-            _bpm = tempo.Bpm;
-            _first = BarStart(tempo);
-        }
+        var state = StateFor(track, analysis)!;
+        _bpm = state.Bpm;
+        _first = state.First;
+        _viewStart = Math.Max(0, _first - 1);
         LoadingText.Visibility = Visibility.Collapsed;
         ShowBpm();
         Redraw();
+    }
+
+    private void SongList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingList || SongList.SelectedItems.Count != 1) return;
+        var index = (int)((ListViewItem)SongList.SelectedItems[0]).Tag;
+        if (index != _index) Open(index);
+    }
+
+    private void Previous_Click(object sender, RoutedEventArgs e) => Step(-1);
+    private void Next_Click(object sender, RoutedEventArgs e) => Step(+1);
+
+    private void Step(int by)
+    {
+        if (_tracks.Count < 2) return;
+        Open((_index + by + _tracks.Count) % _tracks.Count);
+        _loadingList = true;
+        SongList.SelectedItems.Clear();
+        SongList.SelectedItems.Add(SongList.Items[_index]);
+        SongList.ScrollIntoView(SongList.Items[_index]);
+        _loadingList = false;
+    }
+
+    /// <summary>The same change to every song ticked in the list.</summary>
+    private void Bulk_Click(object sender, RoutedEventArgs e)
+    {
+        Stash();
+        var op = (string)((FrameworkElement)sender).Tag;
+        var indexes = SongList.SelectedItems.OfType<ListViewItem>().Select(i => (int)i.Tag).ToList();
+        foreach (var i in indexes)
+        {
+            if (StateFor(_tracks[i], null) is not { } st) continue; // not analyzed yet
+            var period = 60 / st.Bpm;
+            switch (op)
+            {
+                case "beat": st.First += period; break;
+                case "-beat": st.First -= period; break;
+                case "half": st.First += period / 2; break;
+                case "double": st.Bpm = Math.Min(250, st.Bpm * 2); break;
+                case "half-tempo": st.Bpm = Math.Max(40, st.Bpm / 2); break;
+                case "reset" when st.Detected is { } d: st.Bpm = d.Bpm; st.First = BarStart(d); break;
+            }
+            st.Dirty = true;
+            if (i == _index) { _bpm = st.Bpm; _first = st.First; ShowBpm(); Redraw(); }
+        }
+        FillList();
     }
 
     /// <summary>The time of a bar's first beat for a detected grid (which may start mid-bar).</summary>
@@ -277,6 +430,7 @@ public sealed partial class BeatGridWindow : Window
     private void SetBeatOne(double t)
     {
         _first = t;
+        MarkDirty();
         Redraw();
     }
 
@@ -291,6 +445,8 @@ public sealed partial class BeatGridWindow : Window
             case Windows.System.VirtualKey.Space: TogglePlay(); e.Handled = true; break;
             case Windows.System.VirtualKey.B: SetHere_Click(this, new RoutedEventArgs()); e.Handled = true; break;
             case Windows.System.VirtualKey.T: Tap_Click(this, new RoutedEventArgs()); e.Handled = true; break;
+            case Windows.System.VirtualKey.PageDown: Step(+1); e.Handled = true; break;
+            case Windows.System.VirtualKey.PageUp: Step(-1); e.Handled = true; break;
         }
     }
 
@@ -307,11 +463,12 @@ public sealed partial class BeatGridWindow : Window
     {
         if (_loadingBpm || double.IsNaN(sender.Value) || sender.Value < 40) return;
         _bpm = sender.Value;
+        MarkDirty();
         Redraw();
     }
 
-    private void Double_Click(object sender, RoutedEventArgs e) { _bpm = Math.Min(250, _bpm * 2); ShowBpm(); Redraw(); }
-    private void Half_Click(object sender, RoutedEventArgs e) { _bpm = Math.Max(40, _bpm / 2); ShowBpm(); Redraw(); }
+    private void Double_Click(object sender, RoutedEventArgs e) { _bpm = Math.Min(250, _bpm * 2); ShowBpm(); MarkDirty(); Redraw(); }
+    private void Half_Click(object sender, RoutedEventArgs e) { _bpm = Math.Max(40, _bpm / 2); ShowBpm(); MarkDirty(); Redraw(); }
 
     private void Tap_Click(object sender, RoutedEventArgs e)
     {
@@ -324,6 +481,7 @@ public sealed partial class BeatGridWindow : Window
         _bpm = Math.Round(60 / seconds, 2);
         TapText.Text = $"{_taps.Count} taps";
         ShowBpm();
+        MarkDirty();
         Redraw();
     }
 
@@ -340,6 +498,7 @@ public sealed partial class BeatGridWindow : Window
             "-beat" => -Period,
             _ => double.Parse(tag, System.Globalization.CultureInfo.InvariantCulture),
         };
+        MarkDirty();
         Redraw();
     }
 
@@ -349,16 +508,22 @@ public sealed partial class BeatGridWindow : Window
         _bpm = _detected.Bpm;
         _first = BarStart(_detected);
         ShowBpm();
+        MarkDirty();
         Redraw();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 
+    /// <summary>Saves every song whose grid was changed.</summary>
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        // Keep the anchor near the start of the song (a bar start, so beat numbering is unchanged).
-        var first = _first - Math.Floor(_first / (Period * 4)) * Period * 4;
-        BeatGrids.Save(_track.Path, Math.Round(_bpm, 2), first);
+        Stash();
+        foreach (var (path, st) in _states.Where(kv => kv.Value.Dirty))
+        {
+            // Keep the anchor near the start of the song (a bar start, so beat numbering is unchanged).
+            var bar = 60 / st.Bpm * 4;
+            BeatGrids.Save(path, Math.Round(st.Bpm, 2), st.First - Math.Floor(st.First / bar) * bar);
+        }
         Close();
     }
 
