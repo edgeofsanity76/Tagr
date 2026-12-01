@@ -20,6 +20,21 @@ public sealed record TempoResult(double Bpm, double FirstBeatSeconds, int Downbe
 
     /// <summary>On-beat versus off-beat onset contrast (0.5 = none, 1 = only on the beat).</summary>
     public double Contrast { get; init; }
+
+    /// <summary>How much more bass the chosen bar position has than the next best of the four (1 = tied).</summary>
+    public double DownbeatMargin { get; init; }
+
+    /// <summary>The bass strength of each of the four bar positions (relative to the chosen one), for checking.</summary>
+    public double[] BarStrengths { get; init; } = [];
+
+    /// <summary>The bar position (0-3) of the first strong bass hit after the intro, or -1 if none was found.</summary>
+    public int FirstKickOffset { get; init; } = -1;
+
+    /// <summary>
+    /// The tempo is sure and the downbeat was obvious (one bar position clearly has the most bass, or the drums come in
+    /// clearly on a beat), so bar 1 was set on it. False leaves the bar position as a best guess.
+    /// </summary>
+    public bool DownbeatAligned { get; init; }
 }
 
 /// <summary>
@@ -36,6 +51,13 @@ public static class TempoDetector
 
     /// <summary>Below <see cref="MinConfidence"/> but still the best estimate: good enough for a beatgrid.</summary>
     public const double MinUsableConfidence = 0.25;
+
+    /// <summary>
+    /// The strongest bar position must have this much more bass than the next to count as the obvious downbeat. Checked
+    /// against rekordbox's bars on 5 songs: the 3 with a margin of 1.26 or more matched; at 1.07 it was a beat out
+    /// (and the first kick was right).
+    /// </summary>
+    public const double ClearDownbeatMargin = 1.2;
 
     /// <param name="detailed">Slower: searches the tempo in finer steps.</param>
     public static TempoResult? Detect(float[] onset, double rate, float[]? bass = null, bool detailed = false)
@@ -139,12 +161,37 @@ public static class TempoDetector
         var bars = new double[4];
         for (var k = 0; bestPhase + k * period < n - 1; k++) bars[k % 4] += Sample(bassEnv, bestPhase + k * period);
         var downbeat = Array.IndexOf(bars, bars.Max());
+        var ordered = bars.OrderByDescending(b => b).ToArray();
+
+        // The first strong bass hit on a beat (where the drums come in after an intro or silence).
+        var beatBass = new List<double>();
+        for (var k = 0; bestPhase + k * period < n - 1; k++) beatBass.Add(Sample(bassEnv, bestPhase + k * period));
+        var firstKick = -1;
+        if (beatBass.Count > 8)
+        {
+            var strong = 0.5 * beatBass.OrderBy(b => b).ElementAt((int)(beatBass.Count * 0.75));
+            firstKick = beatBass.FindIndex(b => b >= strong);
+        }
+        var downbeatMargin = ordered[0] / (ordered[1] + 1e-9);
+
+        // Auto-align bar 1 only when the tempo is sure: on the bar position with clearly the most bass, otherwise where
+        // the drums first come in. When the tempo isn't sure, the bar position stays a best guess (the most bass).
+        var aligned = false;
+        if (confidence >= MinConfidence)
+        {
+            if (downbeatMargin >= ClearDownbeatMargin) aligned = true;
+            else if (firstKick >= 0) { downbeat = firstKick % 4; aligned = true; }
+        }
 
         return new TempoResult(Math.Round(bestBpm, 2), bestPhase / rate, downbeat, Math.Round(confidence, 3))
         {
             Margin = Math.Round(margin, 3),
             DoubleFit = Math.Round(doubleFit, 3),
             Contrast = Math.Round(contrast, 3),
+            DownbeatMargin = Math.Round(downbeatMargin, 3),
+            FirstKickOffset = firstKick < 0 ? -1 : firstKick % 4,
+            DownbeatAligned = aligned,
+            BarStrengths = bars.Select(b => Math.Round(b / (bars.Max() + 1e-9), 3)).ToArray(),
         };
     }
 

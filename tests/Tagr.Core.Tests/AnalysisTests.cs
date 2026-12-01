@@ -48,6 +48,38 @@ public class AnalysisTests
         Assert.True(phaseError < 0.02, $"beats should be on the kicks (were {phaseError * 1000:0} ms off)");
     }
 
+    [Fact]
+    public void Bar_one_is_set_on_the_beat_with_clearly_the_most_bass()
+    {
+        // Beats every 0.5 s; a big kick on every fourth beat starting with the third.
+        var all = Beat(120, 120, firstBeat: 0.3);
+        var bass = new float[all.Length];
+        for (var k = 0; 0.3 + k * 0.5 < 120; k++) Add(bass, 0.3 + k * 0.5, k % 4 == 2 ? 1f : 0.3f);
+
+        var tempo = TempoDetector.Detect(all, Rate, bass: bass)!;
+        var firstBar = TempoDetector.Grid(tempo, 120).First(b => b.BeatInBar == 1).Seconds;
+
+        Assert.True(tempo.DownbeatAligned);
+        Assert.True(tempo.DownbeatMargin > TempoDetector.ClearDownbeatMargin);
+        Assert.InRange(firstBar, 1.28, 1.32); // 0.3 + 2 beats
+    }
+
+    [Fact]
+    public void Without_a_clear_bar_the_drums_coming_in_mark_bar_one()
+    {
+        // Every beat has the same bass, but the drums only start on the second beat (after a quiet pick-up).
+        var all = Beat(120, 120, firstBeat: 0.3);
+        var bass = new float[all.Length];
+        for (var k = 1; 0.3 + k * 0.5 < 120; k++) Add(bass, 0.3 + k * 0.5, 1f);
+
+        var tempo = TempoDetector.Detect(all, Rate, bass: bass)!;
+        var firstBar = TempoDetector.Grid(tempo, 120).First(b => b.BeatInBar == 1).Seconds;
+
+        Assert.True(tempo.DownbeatMargin < TempoDetector.ClearDownbeatMargin);
+        Assert.True(tempo.DownbeatAligned);
+        Assert.InRange(firstBar, 0.78, 0.82); // the first kick, one beat in
+    }
+
     [Theory]
     [InlineData(128.0)]
     [InlineData(97.3)]

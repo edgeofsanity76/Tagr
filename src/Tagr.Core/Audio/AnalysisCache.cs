@@ -109,6 +109,8 @@ public sealed class AnalysisCache(string? folder = null)
         Bytes(w, a.TinyPreview);
         w.Write(a.SeekIndex.Length);
         foreach (var v in a.SeekIndex) w.Write(v);
+        // Added later, at the end so older entries still read: how clear the downbeat was.
+        if (a.Tempo is { } d) { w.Write(d.DownbeatMargin); w.Write(d.FirstKickOffset); w.Write(d.DownbeatAligned); }
     }
 
     private static TrackAnalysis? TryRead(string file)
@@ -133,6 +135,8 @@ public sealed class AnalysisCache(string? folder = null)
             var tiny = Bytes(r);
             var seek = new uint[r.ReadInt32()];
             for (var i = 0; i < seek.Length; i++) seek[i] = r.ReadUInt32();
+            if (tempo is not null && r.BaseStream.Position + 13 <= r.BaseStream.Length)
+                tempo = tempo with { DownbeatMargin = r.ReadDouble(), FirstKickOffset = r.ReadInt32(), DownbeatAligned = r.ReadBoolean() };
             return new TrackAnalysis
             {
                 Duration = duration, Tempo = tempo, Key = key, Detail = detail, ColorDetail = color, Preview = preview, TinyPreview = tiny, SeekIndex = seek,
