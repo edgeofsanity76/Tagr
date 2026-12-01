@@ -1,0 +1,116 @@
+name: Release
+
+# Builds Tagr for Windows and publishes a GitHub Release with the zips attached.
+# Start it by pushing a version tag (git tag v1.0.0 && git push origin v1.0.0), or run it by hand with a version.
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, without the "v" (for example 1.0.0)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - id: v
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="${INPUT_VERSION#v}"; fi
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$v' is not a version like 1.2.3"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test core library
+        run: dotnet test tests/Tagr.Core.Tests/Tagr.Core.Tests.csproj -c Release
+
+  build:
+    needs: [version, test]
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            platform: x64
+          - rid: win-arm64
+            platform: ARM64
+    # An ARM64 build that fails doesn't hold up the x64 release.
+    continue-on-error: ${{ matrix.rid == 'win-arm64' }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish (self-contained, version ${{ env.VERSION }})
+        shell: pwsh
+        run: >
+          dotnet publish src/Tagr.App/Tagr.App.csproj
+          -c Release -r ${{ matrix.rid }} -p:Platform=${{ matrix.platform }} --self-contained
+          -p:Version=$env:VERSION -p:FileVersion=$($env:VERSION -replace '-.*','').0
+          -p:InformationalVersion=$env:VERSION
+          -o "artifacts/Tagr-$env:VERSION-${{ matrix.rid }}"
+
+      - name: Zip and checksum
+        shell: pwsh
+        run: |
+          $name = "Tagr-$env:VERSION-${{ matrix.rid }}"
+          Compress-Archive -Path "artifacts/$name/*" -DestinationPath "artifacts/$name.zip"
+          $hash = (Get-FileHash "artifacts/$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Out-File -Encoding ascii "artifacts/$name.zip.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tagr-${{ matrix.rid }}
+          path: |
+            artifacts/*.zip
+            artifacts/*.zip.sha256
+          if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Check the x64 build is there
+        run: ls dist && ls dist/*-win-x64.zip
+
+      - uses: softprops/action-gh-release@v2.2.2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: Tagr ${{ needs.version.outputs.version }}
+          generate_release_notes: true
+          prerelease: ${{ contains(needs.version.outputs.version, '-') }}
+          files: |
+            dist/*.zip
+            dist/*.sha256
