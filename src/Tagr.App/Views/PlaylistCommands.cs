@@ -167,7 +167,11 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
                     return;
             }
         }
-        await vm.ExportToUsbAsync(drive, lists, options, skip);
+        var what = lists.Count == 1 ? $"\"{lists[0].Name}\"" : $"{lists.Count} playlists";
+        if (await vm.ExportToUsbAsync(drive, lists, options, skip))
+            await ConfirmAsync("Export finished", $"{vm.StatusText}\n\nIt's safe to remove the drive now.", null);
+        else
+            await ConfirmAsync("Export didn't finish", $"{what} weren't added to {drive}.\n\n{vm.StatusText}", null);
     }
 
     /// <summary>Add to the drive's library (the default) or replace it (confirmed, naming the drive). Null to cancel.</summary>

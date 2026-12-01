@@ -103,6 +103,9 @@ public partial class App : Application
 
     public static MainWindow? MainWindow { get; private set; }
 
+    /// <summary>USB exports in progress (closing Tagr asks first, as the drive's database is written at the end).</summary>
+    public static int ExportsRunning { get; set; }
+
     public static void SaveSettings() => Store.Save(Settings);
 
     /// <summary>Shows the window again when Tagr is started a second time (called from any thread).</summary>

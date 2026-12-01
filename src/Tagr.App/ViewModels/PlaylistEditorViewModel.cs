@@ -279,9 +279,11 @@ public abstract class PlaylistEditorViewModel : ObservableObject
 
     /// <summary>Copies the songs to a drive and writes the Rekordbox database and analysis files, all playlists in one go.</summary>
     /// <param name="skip">Songs to leave out (ones the user chose to skip because they aren't analysed).</param>
-    public async Task ExportToUsbAsync(string driveRoot, IReadOnlyList<ExportPlaylist> playlists, Tagr.Core.Rekordbox.UsbExportOptions options, IReadOnlySet<string>? skip = null)
+    /// <returns>True when the export finished (the drive's database was written).</returns>
+    public async Task<bool> ExportToUsbAsync(string driveRoot, IReadOnlyList<ExportPlaylist> playlists, Tagr.Core.Rekordbox.UsbExportOptions options, IReadOnlySet<string>? skip = null)
     {
-        if (playlists.All(p => p.Tracks.Count == 0)) return;
+        if (playlists.All(p => p.Tracks.Count == 0)) return false;
+        App.ExportsRunning++;
         Cts = new CancellationTokenSource();
         IsBusy = true;
         try
@@ -295,21 +297,25 @@ public abstract class PlaylistEditorViewModel : ObservableObject
                 BeatGrids.ShiftsForExport(), BeatGrids.EditsForExport(), ArtworkResizer.Resize, options));
             var added = options.Mode == Tagr.Core.Rekordbox.UsbExportMode.Append ? "Added" : "Exported";
             StatusText = $"{added} {usb.Count:N0} playlist{(usb.Count == 1 ? "" : "s")} ({result.Tracks:N0} songs, {result.Copied:N0} copied) to {driveRoot}";
+            return true;
         }
         catch (OperationCanceledException)
         {
-            StatusText = "Stopped";
+            StatusText = "Stopped. The drive's playlists weren't changed; export again to finish (songs already copied are skipped).";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             StatusText = $"Couldn't export: {ex.Message}";
+            Diagnostics.Log($"USB export to {driveRoot} failed", ex);
         }
         finally
         {
+            App.ExportsRunning--;
             Cts.Dispose();
             Cts = null;
             IsBusy = false;
         }
+        return false;
     }
 
     protected virtual void OnNameChanged() { }
