@@ -24,7 +24,20 @@ internal static class PlaylistFromDialog
         var name = new TextBox { Header = "New playlist name", Text = $"{from} (filtered)" };
         var fromYear = Number("From year", 1900, thisYear);
         var toYear = Number("To year", 1900, thisYear);
-        var genre = new TextBox { Header = "Genre contains", PlaceholderText = "Any genre" };
+        // Genres: the genre tags these songs have, most common first, ticked in a drop-down (none ticked = any genre).
+        static IEnumerable<string> GenresOf(TrackFile t) =>
+            (t.Current.Genre ?? "").Split([';', ',', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var genreCounts = songs.SelectMany(GenresOf).GroupBy(g => g, StringComparer.CurrentCultureIgnoreCase)
+            .Select(g => (Name: g.First(), Count: g.Count())).OrderByDescending(g => g.Count).ThenBy(g => g.Name).ToList();
+        var chosenGenres = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        var genreButton = new DropDownButton { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Content = "Any genre" };
+        var genreList = new StackPanel { Spacing = 0 };
+        var genreFlyout = new Flyout { Content = new ScrollViewer { Content = genreList, MaxHeight = 360, MinWidth = 240 } };
+        genreButton.Flyout = genreFlyout;
+        var genre = new StackPanel { Spacing = 4 };
+        genre.Children.Add(new TextBlock { Text = "Genre" });
+        genre.Children.Add(genreButton);
+        if (genreCounts.Count == 0) genreButton.IsEnabled = false;
         var artist = new TextBox { Header = "Artist contains", PlaceholderText = "Any artist" };
         var minBpm = Number("Min BPM", 40, 250);
         var maxBpm = Number("Max BPM", 40, 250);
@@ -48,7 +61,7 @@ internal static class PlaylistFromDialog
             var year = years[t.Path];
             if (Has(fromYear) && (year is null || year < fromYear.Value)) return false;
             if (Has(toYear) && (year is null || year > toYear.Value)) return false;
-            if (genre.Text.Trim() is { Length: > 0 } g && !(t.Current.Genre ?? "").Contains(g, StringComparison.CurrentCultureIgnoreCase)) return false;
+            if (chosenGenres.Count > 0 && !GenresOf(t).Any(chosenGenres.Contains)) return false;
             if (artist.Text.Trim() is { Length: > 0 } a && !(t.Current.Artist ?? t.ParsedName.Artist ?? "").Contains(a, StringComparison.CurrentCultureIgnoreCase)) return false;
             if (Has(minBpm) || Has(maxBpm))
             {
@@ -71,7 +84,7 @@ internal static class PlaylistFromDialog
             if (nameTouched) return;
             var parts = new List<string>();
             if (Has(fromYear) || Has(toYear)) parts.Add(Has(fromYear) && Has(toYear) ? $"{fromYear.Value:0}–{toYear.Value:0}" : Has(fromYear) ? $"{fromYear.Value:0} on" : $"to {toYear.Value:0}");
-            if (genre.Text.Trim().Length > 0) parts.Add(genre.Text.Trim());
+            if (chosenGenres.Count > 0) parts.Add(string.Join(", ", chosenGenres.Take(3)) + (chosenGenres.Count > 3 ? "…" : ""));
             if (artist.Text.Trim().Length > 0) parts.Add(artist.Text.Trim());
             if (Has(minBpm) || Has(maxBpm)) parts.Add($"{(Has(minBpm) ? minBpm.Value.ToString("0") : "")}–{(Has(maxBpm) ? maxBpm.Value.ToString("0") : "")} BPM");
             if (rating.SelectedIndex > 0) parts.Add($"{rating.SelectedIndex}★+");
@@ -81,7 +94,18 @@ internal static class PlaylistFromDialog
         }
         foreach (var box in new[] { fromYear, toYear, minBpm, maxBpm }) box.ValueChanged += (_, _) => Update();
         rating.SelectionChanged += (_, _) => Update();
-        genre.TextChanged += (_, _) => Update();
+        foreach (var (g, n) in genreCounts)
+        {
+            var box = new CheckBox { Content = $"{g} ({n:N0})", Tag = g };
+            box.Checked += (_, _) => { chosenGenres.Add(g); GenresChanged(); };
+            box.Unchecked += (_, _) => { chosenGenres.Remove(g); GenresChanged(); };
+            genreList.Children.Add(box);
+        }
+        void GenresChanged()
+        {
+            genreButton.Content = chosenGenres.Count == 0 ? "Any genre" : string.Join(", ", chosenGenres);
+            Update();
+        }
         artist.TextChanged += (_, _) => Update();
         Update();
 
