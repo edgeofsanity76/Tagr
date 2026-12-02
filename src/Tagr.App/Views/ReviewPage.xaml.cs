@@ -10,6 +10,7 @@ public sealed partial class ReviewPage : Page
     public ReviewPage()
     {
         InitializeComponent();
+        Loaded += (_, _) => SortHeaders.Mark(ResultsHeader, ViewModel.SortColumn, ViewModel.SortDescending);
         TrackMenu.Attach(Results, r => (r as MatchRow)?.Track);
         Sections.SelectedItem = Sections.Items[ViewModel.SectionIndex];
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;

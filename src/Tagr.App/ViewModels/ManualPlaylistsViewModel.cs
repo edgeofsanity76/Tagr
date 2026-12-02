@@ -109,7 +109,11 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
         set
         {
             if (Equals(_selected, value) || value is null) return;
+            // The same playlist with fresh counts (after it was just saved): keep what's open instead of reloading it,
+            // which would undo a sort and lose the place in the list.
+            var same = _selected is not null && _selected.Name == value.Name && _savedAs == value.Name;
             _selected = value;
+            if (same) return;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedItem));
             _ = OpenAsync(value.Path, value.Name, addToCurrent: false);
