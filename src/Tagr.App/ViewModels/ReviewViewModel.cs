@@ -128,6 +128,36 @@ public sealed class ReviewViewModel : ObservableObject
     /// <summary>Clicking a column heading groups by it; clicking it again turns grouping off.</summary>
     public void ToggleGroupBy(MatchGroupBy by) => GroupBy = GroupBy == by ? MatchGroupBy.None : by;
 
+    private string? _sortKey;
+    private bool _sortDescending;
+
+    public string? SortColumn => _sortKey;
+    public bool SortDescending => _sortDescending;
+
+    /// <summary>Sorts the list by a column; the same column again reverses it.</summary>
+    public void SortBy(string key)
+    {
+        _sortDescending = _sortKey == key && !_sortDescending;
+        _sortKey = key;
+        ApplySection();
+    }
+
+    private IEnumerable<MatchRow> Sorted(IEnumerable<MatchRow> rows)
+    {
+        if (_sortKey is not { } key) return rows;
+        Func<MatchRow, IComparable> value = key switch
+        {
+            "Artist" => r => r.Track.Current.Artist ?? r.Track.ParsedName.Artist ?? "",
+            "Album" => r => r.Track.Current.Album ?? "",
+            "Year" => r => r.Track.Current.Year ?? uint.MaxValue,
+            "Genre" => r => r.Track.Current.Genre ?? "",
+            _ => r => r.Track.Current.Title ?? r.Track.ParsedName.Title,
+        };
+        var comparer = Comparer<IComparable>.Create((a, b) =>
+            a is string x && b is string y ? string.Compare(x, y, StringComparison.CurrentCultureIgnoreCase) : a.CompareTo(b));
+        return _sortDescending ? rows.OrderByDescending(value, comparer) : rows.OrderBy(value, comparer);
+    }
+
     /// <summary>True while tracks are being looked up (not while writing or undoing).</summary>
     public bool IsLookingUp { get => _isLookingUp; private set => SetProperty(ref _isLookingUp, value); }
 
@@ -685,7 +715,7 @@ public sealed class ReviewViewModel : ObservableObject
     {
         var rows = new ObservableCollection<MatchRow>();
         var groups = new ObservableCollection<MatchGroup>();
-        foreach (var row in _rows.Where(r => InSection(r) && PassesFilter(r))) AddVisible(rows, groups, row);
+        foreach (var row in Sorted(_rows.Where(r => InSection(r) && PassesFilter(r)))) AddVisible(rows, groups, row);
         VisibleRows = rows;
         VisibleGroups = groups;
         OnPropertyChanged(nameof(FilterSummary));

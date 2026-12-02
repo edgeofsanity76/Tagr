@@ -50,7 +50,11 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     protected CancellationTokenSource? Cts;
     protected readonly PlaylistStore Store = new();
 
-    protected PlaylistEditorViewModel() => Rows.CollectionChanged += OnRowsChanged;
+    protected PlaylistEditorViewModel()
+    {
+        Rows.CollectionChanged += OnRowsChanged;
+        Rows.CollectionChanged += EndSortOnEdit;
+    }
 
     public ObservableCollection<PlaylistRow> Rows { get; } = [];
 
@@ -184,6 +188,59 @@ public abstract class PlaylistEditorViewModel : ObservableObject
         Loading = wasLoading;
         if (!wasLoading && Rows.Count != before) OnRowsEdited();
         return Rows.Count - before;
+    }
+
+    private string? _sortKey;
+    private bool _sortDescending;
+    private bool _sorting;
+
+    /// <summary>Raised when the column the list is sorted by changes (any other change to the list ends the sort).</summary>
+    public event EventHandler? SortChanged;
+
+    private void EndSortOnEdit(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (_sorting || _sortKey is null) return;
+        _sortKey = null;
+        SortChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public string? SortKey => _sortKey;
+    public bool SortDescending => _sortDescending;
+
+    /// <summary>
+    /// Puts the playlist in order of a column (clicking the same column again reverses it). This changes the playlist's
+    /// order, as dragging songs does.
+    /// </summary>
+    public void SortBy(string key)
+    {
+        _sortDescending = _sortKey == key && !_sortDescending;
+        _sortKey = key;
+        Func<PlaylistRow, IComparable> value = key switch
+        {
+            "Bpm" => r => r.Analysis?.Bpm ?? double.MaxValue,
+            "Key" => r => r.Analysis?.Camelot is { Length: > 1 } c && int.TryParse(c[..^1], out var n) ? n * 2 + (c[^1] == 'B' ? 1 : 0) : int.MaxValue,
+            "Year" => r => r.Track.Year ?? int.MaxValue,
+            "Genre" => r => r.Track.Track.Current.Genre ?? "\uffff",
+            "Rating" => r => (int)(r.Rating ?? 0),
+            "Time" => r => r.Track.Duration,
+            "Artist" => r => r.Artist,
+            "Number" => r => r.Number,
+            _ => r => r.Title,
+        };
+        var comparer = Comparer<IComparable>.Create((a, b) =>
+            a is string x && b is string y ? string.Compare(x, y, StringComparison.CurrentCultureIgnoreCase) : a.CompareTo(b));
+        var sorted = (_sortDescending ? Rows.OrderByDescending(value, comparer) : Rows.OrderBy(value, comparer)).ToList();
+        if (!sorted.SequenceEqual(Rows))
+        {
+            _sorting = true;
+            Loading = true;
+            Rows.Clear();
+            foreach (var r in sorted) Rows.Add(r);
+            Loading = false;
+            _sorting = false;
+            OnRowsEdited();
+        }
+        SortChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public string ToM3u() => PlaylistWriter.ToM3u(Rows.Select(r => r.Track));
