@@ -161,6 +161,7 @@ public sealed partial class MainWindow : Window
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag as string;
+        Diagnostics.Step($"Page {(args.IsSettingsSelected ? "settings" : tag)}");
         if (tag == "about")
         {
             ContentFrame.Navigate(typeof(SettingsPage), "about");

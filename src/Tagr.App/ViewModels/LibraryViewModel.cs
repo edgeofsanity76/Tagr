@@ -217,6 +217,7 @@ public sealed class LibraryViewModel : ObservableObject
     {
         var byPath = updated.ToDictionary(t => t.Path, StringComparer.OrdinalIgnoreCase);
         if (byPath.Count == 0) return;
+        Diagnostics.Step($"Library updated after tagging ({byPath.Count} songs)");
         SetTracks(_all.Select(r => byPath.TryGetValue(r.File.Path, out var u) ? u : r.File).ToList());
     }
 

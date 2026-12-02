@@ -139,12 +139,16 @@ public sealed partial class LibraryPage : Page
             box.IsChecked = ViewModel.Filter.IsKeySelected((string)box.Tag);
     }
 
-    private void ViewSwitch_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) =>
+    private void ViewSwitch_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
         ViewModel.ShowAlbums = sender.SelectedItem == sender.Items[1];
+        Diagnostics.Step(ViewModel.ShowAlbums ? "Library albums" : "Library tracks");
+    }
 
     private void Album_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not AlbumItem album) return;
+        Diagnostics.Step($"Open album {album.Title}");
         ViewModel.Open(album);
         ViewSwitch.SelectedItem = ViewSwitch.Items[0];
     }
@@ -152,11 +156,12 @@ public sealed partial class LibraryPage : Page
     // Back to the album tiles (they keep their scroll position).
     private void BackToAlbums_Click(object sender, RoutedEventArgs e)
     {
+        Diagnostics.Step("Back to albums");
         ViewModel.OpenAlbum = null;
         ViewSwitch.SelectedItem = ViewSwitch.Items[1];
     }
 
     // Remove the album filter and stay on the track list.
-    private void ClearAlbum_Click(object sender, RoutedEventArgs e) => ViewModel.OpenAlbum = null;
+    private void ClearAlbum_Click(object sender, RoutedEventArgs e) { Diagnostics.Step("Clear album"); ViewModel.OpenAlbum = null; }
 
 }

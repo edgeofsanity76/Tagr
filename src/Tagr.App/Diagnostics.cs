@@ -29,7 +29,25 @@ internal static class Diagnostics
             AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
                 Log("Thrown", e.Exception, firstChance: true);
         }
+        else
+        {
+            // Always note unexpected exceptions as they are thrown (not the everyday ones from damaged files, missing
+            // files or cancelling). A crash inside the Windows UI framework skips the handlers above and leaves no
+            // trace of its own, but the exception that set it off usually shows up here first.
+            AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
+            {
+                if (e.Exception is IOException or UnauthorizedAccessException or OperationCanceledException
+                    || e.Exception.GetType().Namespace?.StartsWith("TagLib", StringComparison.Ordinal) == true
+                    || Interlocked.Increment(ref _thrownLogged) > 200) return;
+                Log("Thrown", e.Exception, firstChance: true);
+            };
+        }
     }
+
+    private static int _thrownLogged;
+
+    /// <summary>A note of what the user just did (page changes and the like), so a crash log shows the steps before it.</summary>
+    public static void Step(string what) => Log("Step: " + what, null);
 
     public static void Log(string what, Exception? ex, bool firstChance = false)
     {
