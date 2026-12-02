@@ -29,6 +29,11 @@ public sealed class PlaylistRow : AnalysedRow
     public string Length => PlaylistEditorViewModel.Format(Track.Duration, seconds: true);
     public string Path => Track.Track.Path;
 
+    private long _bytes = -1;
+
+    /// <summary>The file's size, read once.</summary>
+    public long Bytes => _bytes >= 0 ? _bytes : _bytes = Tagr.Core.Rekordbox.UsbSize.FileBytes(Track.Track.Path);
+
     public int Number { get => _number; set => SetProperty(ref _number, value); }
 }
 
@@ -102,10 +107,10 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     /// <summary>The playlist name, usable as a file name.</summary>
     public string SafeName => PlaylistStore.SafeName(string.IsNullOrWhiteSpace(PlaylistName) ? "Playlist" : PlaylistName);
 
-    public long TotalBytes => Rows.Sum(r => Tagr.Core.Rekordbox.UsbSize.FileBytes(r.Path));
+    public long TotalBytes => Rows.Sum(r => r.Bytes);
 
     /// <summary>Room the songs take on a USB stick with their analysis files and covers.</summary>
-    public long TotalExportBytes => Rows.Sum(r => Tagr.Core.Rekordbox.UsbSize.TrackBytes(r.Track.Track));
+    public long TotalExportBytes => Rows.Sum(r => r.Bytes + Tagr.Core.Rekordbox.UsbSize.Overhead(r.Track.Duration));
 
     public void Cancel() => Cts?.Cancel();
 
@@ -132,13 +137,26 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     }
 
     /// <summary>Adds songs to the end, skipping ones already in the playlist.</summary>
-    public int AddTracks(IEnumerable<TrackFile> tracks, string reason = "")
+    public int AddTracks(IEnumerable<TrackFile> tracks, string reason = "") => AddPrepared(Prepare(tracks, reason));
+
+    /// <summary>Songs as playlist entries with their original year (safe to run off the UI thread).</summary>
+    private static List<RankedTrack> Prepare(IEnumerable<TrackFile> tracks, string reason = "")
     {
         var year = DateTime.Now.Year;
+        var roots = App.Settings.LibraryFolders;
+        return tracks.Select(t => new RankedTrack(t, 0, reason, PlaylistBuilder.OriginalYear(t, roots, year))).ToList();
+    }
+
+    /// <summary>Adds prepared songs not already in the playlist (the same song from another album counts as in it).</summary>
+    private int AddPrepared(IReadOnlyList<RankedTrack> prepared)
+    {
         var before = Rows.Count;
-        var added = tracks.Select(t => new RankedTrack(t, 0, reason, PlaylistBuilder.OriginalYear(t, App.Settings.LibraryFolders, year)));
-        var combined = PlaylistTracks.Combine([Rows.Select(r => r.Track), added], r => r.Track);
+        var combined = PlaylistTracks.Combine([Rows.Select(r => r.Track), prepared], r => r.Track);
+        var wasLoading = Loading;
+        Loading = true;
         foreach (var t in combined.Skip(before)) Rows.Add(new PlaylistRow(t));
+        Loading = wasLoading;
+        if (!wasLoading && Rows.Count != before) OnRowsEdited();
         return Rows.Count - before;
     }
 
@@ -181,13 +199,23 @@ public abstract class PlaylistEditorViewModel : ObservableObject
             return;
         }
 
-        var library = App.Library.AllTracks;
-        LoadingText = $"Loading {name}…";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         IsLoadingList = true;
-        List<TrackFile> tracks;
+        List<RankedTrack> tracks;
+        IReadOnlyList<TrackFile> library;
         try
         {
-            tracks = await Task.Run(() => PlaylistTracks.Resolve(paths, library));
+            // The songs' details come from the library; while it is still being read at start-up, wait for it rather
+            // than reading every file's tags a second time.
+            if (App.Library.IsScanning)
+            {
+                LoadingText = $"Waiting for the library before opening {name}…";
+                await App.Library.WaitForScanAsync();
+            }
+            library = App.Library.AllTracks;
+            LoadingText = $"Loading {name}…";
+            // Finding the songs and working out their years happens off the UI thread.
+            tracks = await Task.Run(() => Prepare(PlaylistTracks.Resolve(paths, library)));
         }
         finally
         {
@@ -196,23 +224,39 @@ public abstract class PlaylistEditorViewModel : ObservableObject
         var missing = paths.Count - tracks.Count;
         if (addToCurrent)
         {
-            var added = AddTracks(tracks);
+            var added = AddPrepared(tracks);
             StatusText = $"Added {added:N0} songs" + (missing > 0 ? $" ({missing:N0} not found)" : "");
         }
         else
         {
             Loading = true;
             Rows.Clear();
-            AddTracks(tracks);
+            AddPrepared(tracks);
             PlaylistName = name;
             Description = PlaylistStore.ReadDescription(path);
             Loading = false;
+            Diagnostics.Log($"Opened {name}: {Rows.Count} songs in {clock.Elapsed.TotalSeconds:0.0} s (library {(library.Count > 0 ? "ready" : "still loading")})", null);
             StatusText = missing > 0 ? $"{missing:N0} songs not found" : "";
         }
     }
 
     /// <summary>True while a playlist is being loaded (so pages don't treat it as an edit).</summary>
-    protected bool Loading { get; set; }
+    private bool _loading;
+
+    /// <summary>
+    /// Rows are being filled in bulk: the list isn't renumbered or summed after every row (which made big playlists
+    /// slow to open), but once when loading ends.
+    /// </summary>
+    protected bool Loading
+    {
+        get => _loading;
+        set
+        {
+            if (_loading == value) return;
+            _loading = value;
+            if (!value) RowsSettled();
+        }
+    }
 
     public virtual void RenameSaved(string oldName, string newName)
     {
@@ -401,13 +445,19 @@ public abstract class PlaylistEditorViewModel : ObservableObject
 
     private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        // Renumber after every change, including drag-and-drop reordering.
+        if (Loading) return; // done once when loading ends
+        RowsSettled();
+        OnRowsEdited();
+    }
+
+    /// <summary>Renumbers the rows (also after drag-and-drop) and updates the totals.</summary>
+    private void RowsSettled()
+    {
         for (var i = 0; i < Rows.Count; i++) Rows[i].Number = i + 1;
         RefreshSummary();
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(HasPlaylist));
         OnPropertyChanged(nameof(ShowEmptyState));
-        if (!Loading) OnRowsEdited();
     }
 
     /// <summary>"4h 02m", "45m", or with seconds "3:45" / "1:03:45".</summary>
