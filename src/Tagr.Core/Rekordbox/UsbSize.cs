@@ -12,10 +12,14 @@ public static class UsbSize
     public const long Reserve = 64L * 1024 * 1024;
 
     /// <summary>
-    /// What a stick sold as <paramref name="gigabytes"/> GB really holds: makers count 1 GB as 10⁹ bytes and formatting
-    /// takes about 3 %, minus <see cref="Reserve"/>.
+    /// What a stick sold as <paramref name="marketedGigabytes"/> GB holds once formatted FAT32, in GB (10⁹ bytes): makers'
+    /// sizes are a little generous and the file system takes its share. Measured on two "32 GB" sticks: 30.75 GB (96 %);
+    /// 95.5 % leaves a small margin for others.
     /// </summary>
-    public static long Usable(double gigabytes) => (long)(gigabytes * 1e9 * 0.97) - Reserve;
+    public static double Formatted(double marketedGigabytes) => Math.Round(marketedGigabytes * 0.955, 1);
+
+    /// <summary>The room for songs on a stick whose formatted capacity is <paramref name="formattedGigabytes"/> GB, minus <see cref="Reserve"/>.</summary>
+    public static long Usable(double formattedGigabytes) => (long)(formattedGigabytes * 1e9) - Reserve;
 
     /// <summary>
     /// The analysis files (about 450 bytes per second of waveforms and beats), the cover, and the space lost to the

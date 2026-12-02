@@ -75,6 +75,7 @@ public static class RekordboxUsbExport
         IProgress<UsbTrackStep>? trackProgress = null)
     {
         options ??= new UsbExportOptions();
+        playlists = OneCopyPerSong(playlists);
         var tracks = playlists.SelectMany(p => p.Tracks)
             .Where(t => !t.HasError)
             .DistinctBy(t => t.Path, StringComparer.OrdinalIgnoreCase)
@@ -222,6 +223,57 @@ public static class RekordboxUsbExport
                 result[p.Track.Path] = same;
         }
         return result;
+    }
+
+    /// <summary>
+    /// The same song in several playlists (the same file, or the same artist and title from another album, about the
+    /// same length) is copied once: every playlist uses the first copy found. A song is also listed only once per playlist.
+    /// </summary>
+    public static IReadOnlyList<UsbPlaylist> OneCopyPerSong(IReadOnlyList<UsbPlaylist> playlists)
+    {
+        var chosen = new Dictionary<string, List<TrackFile>>(StringComparer.Ordinal);
+        TrackFile Pick(TrackFile t)
+        {
+            var key = Playlists.PlaylistBuilder.SongKey(t);
+            if (!chosen.TryGetValue(key, out var copies)) chosen[key] = copies = [];
+            var length = t.Duration ?? TimeSpan.Zero;
+            var same = copies.FirstOrDefault(c => string.Equals(c.Path, t.Path, StringComparison.OrdinalIgnoreCase)
+                                                  || Math.Abs(((c.Duration ?? TimeSpan.Zero) - length).TotalSeconds) <= 10);
+            if (same is not null) return same;
+            copies.Add(t); // a different version (a remix or live take of another length) stays separate
+            return t;
+        }
+        return playlists.Select(p => new UsbPlaylist(p.Name,
+            p.Tracks.Where(t => !t.HasError).Select(Pick).DistinctBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList())).ToList();
+    }
+
+    /// <summary>What an export will do before it starts: songs, how many are already on the stick, and what is left to copy.</summary>
+    public sealed record CopyPreview(int Songs, int OnStick, int ToCopy, long BytesToCopy, int SharedOrDuplicate);
+
+    public static CopyPreview Preview(string driveRoot, IReadOnlyList<UsbPlaylist> playlists, UsbExportMode mode)
+    {
+        var before = playlists.SelectMany(p => p.Tracks).Count();
+        var unique = OneCopyPerSong(playlists);
+        var tracks = unique.SelectMany(p => p.Tracks).DistinctBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        var plan = Plan(tracks);
+        var dbPath = Path.Combine(driveRoot, "PIONEER", "rekordbox", "export.pdb");
+        PdbDatabase? existing = null;
+        if (mode == UsbExportMode.Append && File.Exists(dbPath))
+        {
+            try { existing = PdbDatabase.Read(File.ReadAllBytes(dbPath)); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { }
+        }
+        var reused = existing is null ? [] : MatchExisting(plan, existing);
+        int onStick = 0, toCopy = 0;
+        long bytes = 0;
+        foreach (var p in plan)
+        {
+            var target = Path.Combine(driveRoot, p.DrivePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+            if (reused.ContainsKey(p.Track.Path) || UsbSize.FileBytes(target) > 0) { onStick++; continue; }
+            toCopy++;
+            bytes += UsbSize.TrackBytes(p.Track);
+        }
+        return new CopyPreview(plan.Count, onStick, toCopy, bytes, before - plan.Count);
     }
 
     /// <summary>The playlists already on a drive (empty when it has no rekordbox library or it can't be read).</summary>

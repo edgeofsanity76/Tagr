@@ -181,6 +181,22 @@ public class RekordboxPdbTests
     }
 
     [Fact]
+    public void A_song_in_several_playlists_is_copied_once()
+    {
+        TrackFile Copy(string file, string artist, string title, double seconds) =>
+            new($@"D:\Music\{file}.mp3", new TagData { Artist = artist, Title = title }, new ParsedName(artist, title, null), Duration: TimeSpan.FromSeconds(seconds));
+        var a = Copy("Now 34 - 11 Livin Joy", "Livin' Joy", "Don't Stop Movin'", 214);
+        var b = Copy("Definitive - 0042 Livin Joy", "Livin' Joy", "Don't Stop Movin'", 216);   // same song, other album
+        var remix = Copy("Club - Livin Joy 12inch", "Livin' Joy", "Don't Stop Movin'", 412); // another version
+        var other = Copy("Blur", "Blur", "Song 2", 122);
+
+        var lists = RekordboxUsbExport.OneCopyPerSong([new UsbPlaylist("Party", [a, other]), new UsbPlaylist("90s", [b, remix, other, other])]);
+
+        Assert.Equal([a.Path, other.Path], lists[0].Tracks.Select(t => t.Path));
+        Assert.Equal([a.Path, remix.Path, other.Path], lists[1].Tracks.Select(t => t.Path)); // b → a; remix kept; Blur once
+    }
+
+    [Fact]
     public void Artwork_rows_and_track_artwork_ids_are_written()
     {
         var tracks = new[] { Song(1), Song(2), Song(3, "Beyoncé", "Dangerously in Love") };

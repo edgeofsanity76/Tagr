@@ -136,17 +136,18 @@
                                    Value="{x:Bind ViewModel.Hours, Mode=TwoWay}" />
 
                         <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.FillStick, Mode=OneWay}">
-                            <NumberBox x:Name="SizeBox" Header="Stick size (GB)" Minimum="0.5" Maximum="4000" SmallChange="1" LargeChange="8"
+                            <NumberBox x:Name="SizeBox" Header="Stick size (GB, formatted)" Minimum="0.5" Maximum="4000" SmallChange="1" LargeChange="8"
                                        SpinButtonPlacementMode="Inline"
-                                       ToolTipService.ToolTip="Add songs until they, with their waveforms and covers, fill a USB stick of this size"
+                                       ToolTipService.ToolTip="Add songs until they, with their waveforms and covers, fill a USB stick of this formatted size (what Windows shows as its capacity)"
                                        Value="{x:Bind ViewModel.SizeGb, Mode=TwoWay}" />
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <Button Content="8" Tag="8" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="8 GB stick" />
-                                <Button Content="16" Tag="16" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="16 GB stick" />
-                                <Button Content="32" Tag="32" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="32 GB stick" />
-                                <Button Content="64" Tag="64" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="64 GB stick" />
-                                <Button Content="128" Tag="128" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="128 GB stick" />
+                                <Button Content="8" Tag="8" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="8 GB stick (about 7.6 GB formatted)" />
+                                <Button Content="16" Tag="16" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="16 GB stick (about 15.3 GB formatted)" />
+                                <Button Content="32" Tag="32" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="32 GB stick (about 30.6 GB formatted)" />
+                                <Button Content="64" Tag="64" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="64 GB stick (about 61.1 GB formatted)" />
+                                <Button Content="128" Tag="128" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="128 GB stick (about 122.2 GB formatted)" />
                             </StackPanel>
+                            <StackPanel x:Name="StickButtons" Orientation="Horizontal" Spacing="4" Visibility="Collapsed" />
                         </StackPanel>
 
                         <CheckBox Content="No explicit lyrics" IsChecked="{x:Bind ViewModel.AvoidExplicit, Mode=TwoWay}" ToolTipService.ToolTip="Leave out songs marked explicit" />

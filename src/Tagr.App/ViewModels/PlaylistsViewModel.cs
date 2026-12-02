@@ -81,7 +81,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         FromYear = s.FromYear ?? double.NaN;
         ToYear = s.ToYear ?? double.NaN;
         Hours = s.Hours ?? double.NaN;
-        SizeGb = s.SizeGb ?? 32;
+        SizeGb = s.SizeGb ?? Tagr.Core.Rekordbox.UsbSize.Formatted(32);
         // Settings saved before the choice existed: a size with no length meant filling a stick.
         FillStick = s.FillStick || (s.SizeGb is not null && s.Hours is null);
         Strictness = s.Strictness;
@@ -210,7 +210,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         set
         {
             if (!SetProperty(ref _fillStick, value)) return;
-            if (value && double.IsNaN(SizeGb)) SizeGb = 32;
+            if (value && double.IsNaN(SizeGb)) SizeGb = Tagr.Core.Rekordbox.UsbSize.Formatted(32);
             OnPropertyChanged(nameof(FillLength));
             OnPropertyChanged(nameof(TargetIndex));
             RefreshSummary();
@@ -225,7 +225,8 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     private double _sizeGb = double.NaN;
 
     /// <summary>Stick size in GB (as printed on it); empty (NaN) for no size limit.</summary>
-    public double SizeGb { get => _sizeGb; set { if (SetProperty(ref _sizeGb, double.IsNaN(value) ? 32 : Math.Clamp(value, 0.5, 4000))) RefreshSummary(); } }
+    /// <summary>The stick's formatted capacity in GB (a "32 GB" stick holds about 30.6 GB once formatted FAT32).</summary>
+    public double SizeGb { get => _sizeGb; set { if (SetProperty(ref _sizeGb, double.IsNaN(value) ? Tagr.Core.Rekordbox.UsbSize.Formatted(32) : Math.Clamp(value, 0.5, 4000))) RefreshSummary(); } }
 
     /// <summary>The time limit used: the length entered, or 3 hours when neither limit is set.</summary>
     private TimeSpan TimeTarget => TimeSpan.FromHours(double.IsNaN(Hours) ? 3 : Hours);

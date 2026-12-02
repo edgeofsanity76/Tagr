@@ -22,8 +22,33 @@ public sealed partial class PlaylistsPage : Page
     private async void Reshuffle_Click(object sender, RoutedEventArgs e) => await ViewModel.CreateAsync(reshuffle: true);
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
 
-    private void SizePreset_Click(object sender, RoutedEventArgs e) =>
-        ViewModel.SizeGb = double.TryParse((string)((FrameworkElement)sender).Tag, out var gb) ? gb : double.NaN;
+    /// <summary>A stick size as sold (8, 16, 32 GB…): its formatted FAT32 capacity is used.</summary>
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        FillStickButtons();
+    }
+
+    private void SizePreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (double.TryParse((string)((FrameworkElement)sender).Tag, System.Globalization.CultureInfo.InvariantCulture, out var gb))
+            ViewModel.SizeGb = Tagr.Core.Rekordbox.UsbSize.Formatted(gb);
+    }
+
+    /// <summary>Buttons for the USB sticks plugged in now, with their real formatted size.</summary>
+    private void FillStickButtons()
+    {
+        StickButtons.Children.Clear();
+        foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Removable && d.IsReady))
+        {
+            var gb = Math.Floor(d.TotalSize / 1e8) / 10;
+            var button = new Button { Content = $"{d.Name.TrimEnd('\\')} {gb:0.0} GB", Padding = new Thickness(8, 2, 8, 2) };
+            ToolTipService.SetToolTip(button, $"Use the size of {d.Name} ({d.DriveFormat}, {d.AvailableFreeSpace / 1e9:0.0} GB free now)");
+            button.Click += (_, _) => ViewModel.SizeGb = gb;
+            StickButtons.Children.Add(button);
+        }
+        StickButtons.Visibility = StickButtons.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
     private void Clear_Click(object sender, RoutedEventArgs e) => ViewModel.Clear();
     private void PlayAll_Click(object sender, RoutedEventArgs e) => _commands.PlayFrom(0);
     private void MyPlaylistsMenu_Opening(object sender, object e) => _commands.FillOpenMenu(MyPlaylistsMenu);

@@ -121,7 +121,9 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         if (existing)
         {
             var onDrive = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExistingPlaylists(drive));
-            if (await AskModeAsync(drive, lists, onDrive) is not { } mode) return;
+            var adding = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.Preview(drive,
+                lists.Select(l => new Tagr.Core.Rekordbox.UsbPlaylist(l.Name, l.Tracks.Select(t => t.Track).ToList())).ToList(), Tagr.Core.Rekordbox.UsbExportMode.Append));
+            if (await AskModeAsync(drive, lists, onDrive, adding) is not { } mode) return;
             options = options with { Mode = mode };
             if (mode == Tagr.Core.Rekordbox.UsbExportMode.Append)
             {
@@ -135,10 +137,18 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
                 }
             }
         }
-        else if (!await ConfirmAsync("Export to Rekordbox USB", $"{Describe(lists)}\n{drive}", "Export")) return;
+        var usbLists = lists.Select(l => new Tagr.Core.Rekordbox.UsbPlaylist(l.Name, l.Tracks.Select(t => t.Track).ToList())).ToList();
+        var preview = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.Preview(drive, usbLists, options.Mode));
+        var copyText = $"{preview.Songs:N0} songs: {preview.ToCopy:N0} to copy ({Tagr.Core.Rekordbox.UsbSize.Format(preview.BytesToCopy)})" +
+                       (preview.OnStick > 0 ? $", {preview.OnStick:N0} already on the stick" : "") +
+                       (preview.SharedOrDuplicate > 0 ? $". {preview.SharedOrDuplicate:N0} are in more than one playlist (or the same song from another album) and are copied once." : ".");
+        if (!existing && !await ConfirmAsync("Export to Rekordbox USB", $"{Describe(lists)}\n{drive}\n\n{copyText}", "Export")) return;
 
         var tracks = lists.SelectMany(l => l.Tracks).ToList();
-        var (needed, free) = await Task.Run(() => SpaceNeeded(drive, tracks));
+        long? free = null;
+        try { free = new DriveInfo(Path.GetPathRoot(drive)!).AvailableFreeSpace; }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { }
+        var needed = preview.BytesToCopy;
         if (free is { } f && needed > f && !await ConfirmAsync("Not enough space",
                 $"This export needs about {Tagr.Core.Rekordbox.UsbSize.Format(needed)} more on {drive}, which has {Tagr.Core.Rekordbox.UsbSize.Format(f)} free. " +
                 "It will stop when the drive is full. Remove some songs, or use a bigger drive.", "Export anyway"))
@@ -176,7 +186,8 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
     }
 
     /// <summary>Add to the drive's library (the default) or replace it (confirmed, naming the drive). Null to cancel.</summary>
-    private async Task<Tagr.Core.Rekordbox.UsbExportMode?> AskModeAsync(string drive, IReadOnlyList<ExportPlaylist> lists, IReadOnlyList<Tagr.Core.Rekordbox.PdbExistingPlaylist> onDrive)
+    private async Task<Tagr.Core.Rekordbox.UsbExportMode?> AskModeAsync(string drive, IReadOnlyList<ExportPlaylist> lists, IReadOnlyList<Tagr.Core.Rekordbox.PdbExistingPlaylist> onDrive,
+        Tagr.Core.Rekordbox.RekordboxUsbExport.CopyPreview adding)
     {
         var playlists = onDrive.Count(p => !p.IsFolder);
         var add = new RadioButton { Content = "Add to what's on the stick", IsChecked = true, GroupName = "mode" };
@@ -187,6 +198,12 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         {
             Text = $"{drive} already has a Rekordbox library ({playlists:N0} playlist{(playlists == 1 ? "" : "s")}). Adding keeps its playlists and songs, and songs already on the stick aren't copied again.",
             TextWrapping = TextWrapping.Wrap, Opacity = 0.8,
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"Adding: {adding.Songs:N0} songs, {adding.ToCopy:N0} to copy ({Tagr.Core.Rekordbox.UsbSize.Format(adding.BytesToCopy)}), {adding.OnStick:N0} already on the stick" +
+                   (adding.SharedOrDuplicate > 0 ? $"; {adding.SharedOrDuplicate:N0} shared between playlists are copied once." : "."),
+            TextWrapping = TextWrapping.Wrap,
         });
         panel.Children.Add(add);
         panel.Children.Add(replace);
@@ -367,22 +384,6 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         }
     }
 
-    /// <summary>
-    /// Room the export still needs on the drive (songs already there from an earlier export aren't copied again) and
-    /// the drive's free space, or null when it can't be read.
-    /// </summary>
-    private static (long Needed, long? Free) SpaceNeeded(string drive, IReadOnlyList<RankedTrack> tracks)
-    {
-        long needed = 0;
-        foreach (var p in Tagr.Core.Rekordbox.RekordboxUsbExport.Plan(tracks.Select(r => r.Track).DistinctBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList()))
-        {
-            var target = Path.Combine(drive, p.DrivePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
-            var there = Tagr.Core.Rekordbox.UsbSize.FileBytes(target);
-            needed += Tagr.Core.Rekordbox.UsbSize.TrackBytes(p.Track) - (there == p.FileSize ? there : 0);
-        }
-        try { return (needed, new DriveInfo(Path.GetPathRoot(drive)!).AvailableFreeSpace); }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return (needed, null); }
-    }
 
     private string Megabytes() => (vm.TotalBytes / (1024.0 * 1024.0)).ToString("N0");
 
