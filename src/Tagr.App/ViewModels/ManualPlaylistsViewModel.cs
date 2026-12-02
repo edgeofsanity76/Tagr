@@ -53,7 +53,25 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
     private List<SavedPlaylistItem>? _items;
 
     /// <summary>The saved playlists for the list on the left.</summary>
-    public IReadOnlyList<SavedPlaylistItem> Items => _items ??= SavedPlaylists.Select(p => { var i = new SavedPlaylistItem(p); Apply(i); return i; }).ToList();
+    public IReadOnlyList<SavedPlaylistItem> Items => _items ??= Sorted(SavedPlaylists.Where(p => _search.Length == 0 || p.Name.Contains(_search, StringComparison.CurrentCultureIgnoreCase)))
+        .Select(p => { var i = new SavedPlaylistItem(p); Apply(i); return i; }).ToList();
+
+    private string _search = "";
+    private int _sortIndex;
+
+    /// <summary>Only playlists whose name contains this.</summary>
+    public string Search { get => _search; set { if (SetProperty(ref _search, (value ?? "").Trim())) Refresh(selectName: _selected?.Name); } }
+
+    /// <summary>0 recent first, 1 by name, 2 most tracks, 3 longest.</summary>
+    public int SortIndex { get => _sortIndex; set { if (value >= 0 && SetProperty(ref _sortIndex, value)) Refresh(selectName: _selected?.Name); } }
+
+    private IEnumerable<SavedPlaylist> Sorted(IEnumerable<SavedPlaylist> lists) => _sortIndex switch
+    {
+        1 => lists.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase),
+        2 => lists.OrderByDescending(p => p.Songs),
+        3 => lists.OrderByDescending(p => p.Length),
+        _ => lists.OrderByDescending(p => p.Modified),
+    };
 
     /// <summary>The list's selection.</summary>
     public SavedPlaylistItem? SelectedItem

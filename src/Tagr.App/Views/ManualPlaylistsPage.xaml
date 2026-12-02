@@ -23,6 +23,22 @@
             <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" Opacity="0.7" TextWrapping="Wrap" />
         </StackPanel>
 
+        <!-- A USB export in progress: all its playlists together, with Stop -->
+        <Border Grid.Row="0" Grid.Column="1" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="0,0,0,4" Padding="12,6" CornerRadius="8"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="1"
+                Visibility="{x:Bind ViewModel.IsExporting, Mode=OneWay}" x:Name="ExportBar">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Bind ViewModel.ExportText, Mode=OneWay}" VerticalAlignment="Center" MinWidth="220" />
+                <ProgressBar Grid.Column="1" Value="{x:Bind ViewModel.ExportProgress, Mode=OneWay}" Maximum="100" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Content="Stop" Click="StopExport_Click" ToolTipService.ToolTip="Stop the export (the stick's playlists stay as they were; songs already copied are kept)" />
+            </Grid>
+        </Border>
+
         <!-- Saved playlists -->
         <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="8">
             <Grid RowSpacing="8">
@@ -40,6 +56,26 @@
                     <Button x:Name="RenameButton" Click="Rename_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Rename the selected playlist">Rename</Button>
                     <Button x:Name="DeleteButton" Click="Delete_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Delete the selected playlists (Ctrl- or Shift-click for several; the songs are kept)">Delete</Button>
                 </StackPanel>
+                <Grid Grid.Row="1" RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <AutoSuggestBox PlaceholderText="Search playlists" QueryIcon="Find" Text="{x:Bind ViewModel.Search, Mode=TwoWay}"
+                                        ToolTipService.ToolTip="Show playlists whose name contains this" />
+                        <ComboBox Grid.Column="1" SelectedIndex="{x:Bind ViewModel.SortIndex, Mode=TwoWay}" MinWidth="110"
+                                  ToolTipService.ToolTip="Sort the playlists">
+                            <x:String>Recent</x:String>
+                            <x:String>Name</x:String>
+                            <x:String>Most tracks</x:String>
+                            <x:String>Longest</x:String>
+                        </ComboBox>
+                    </Grid>
                 <ListView Grid.Row="1" x:Name="SavedList" SelectionMode="Extended"
                           ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
                           SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}"
@@ -57,6 +93,7 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
+                </Grid>
             </Grid>
         </Border>
 

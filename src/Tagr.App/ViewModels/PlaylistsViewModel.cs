@@ -305,7 +305,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         var bytes = TotalExportBytes;
         // On a stick: songs plus their waveforms, covers and share of the Rekordbox database.
         return text + $" · {Tagr.Core.Rekordbox.UsbSize.Format(bytes)}" +
-               (StickGb is { } gb ? $" (incl. ~{Tagr.Core.Rekordbox.UsbSize.Format(Tagr.Core.Rekordbox.UsbSize.DatabaseBytes(count))} Rekordbox database) of {Tagr.Core.Rekordbox.UsbSize.Format(Tagr.Core.Rekordbox.UsbSize.Usable(gb))} usable" : "");
+               (StickGb is { } gb ? $" of {Tagr.Core.Rekordbox.UsbSize.Format(Tagr.Core.Rekordbox.UsbSize.Usable(gb))}" : "");
     }
 
     /// <summary>Creates a playlist. <paramref name="reshuffle"/> picks a different mix from the same settings.</summary>

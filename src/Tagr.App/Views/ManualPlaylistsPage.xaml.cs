@@ -46,6 +46,7 @@ public sealed partial class ManualPlaylistsPage : Page
         foreach (var name in names) ViewModel.DeleteSaved(name);
     }
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
+    private void StopExport_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
     private void Clear_Click(object sender, RoutedEventArgs e) => ViewModel.Clear();
     private void PlayAll_Click(object sender, RoutedEventArgs e) => _commands.PlayFrom(0);
     private void OpenMenu_Opening(object sender, object e) => _commands.FillOpenMenu(OpenMenu);

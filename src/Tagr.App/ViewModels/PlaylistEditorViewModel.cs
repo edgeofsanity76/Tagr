@@ -98,6 +98,19 @@ public abstract class PlaylistEditorViewModel : ObservableObject
 
     public string LoadingText { get => _loadingText; protected set => SetProperty(ref _loadingText, value); }
 
+    private bool _isExporting;
+    private double _exportProgress;
+    private string _exportText = "";
+
+    /// <summary>A USB export is running (the bar with overall progress and Stop shows).</summary>
+    public bool IsExporting { get => _isExporting; private set => SetProperty(ref _isExporting, value); }
+
+    /// <summary>All the playlists of the export together, 0–100.</summary>
+    public double ExportProgress { get => _exportProgress; private set => SetProperty(ref _exportProgress, value); }
+
+    /// <summary>"Copying 120 of 400 songs", "Analysing…", "Writing playlists…".</summary>
+    public string ExportText { get => _exportText; private set => SetProperty(ref _exportText, value); }
+
     /// <summary>For example "62 songs · 4h 02m".</summary>
     public string SummaryText { get => _summaryText; private set => SetProperty(ref _summaryText, value); }
 
@@ -363,8 +376,9 @@ public abstract class PlaylistEditorViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var usb = playlists.Select(p => new Tagr.Core.Rekordbox.UsbPlaylist(p.Name,
-                p.Tracks.Select(r => r.Track).Where(t => skip is null || !skip.Contains(t.Path)).ToList())).ToList();
+            // One copy per song across the playlists, as the export does, so progress follows the files really copied.
+            var usb = Tagr.Core.Rekordbox.RekordboxUsbExport.OneCopyPerSong(playlists.Select(p => new Tagr.Core.Rekordbox.UsbPlaylist(p.Name,
+                p.Tracks.Select(r => r.Track).Where(t => skip is null || !skip.Contains(t.Path)).ToList())).ToList()).ToList();
             var progress = new Progress<(int Done, int Total, string Step)>(p =>
                 StatusText = p.Done < p.Total ? $"{p.Step} {p.Done:N0} of {p.Total:N0}" : p.Step);
 
@@ -378,9 +392,18 @@ public abstract class PlaylistEditorViewModel : ObservableObject
             var analysedCount = new int[usb.Count];
             var seen = new HashSet<(string, bool)>();
             foreach (var p in usb) OnPlaylistProgress(p.Name, 0, "Waiting…", true);
+            var songs = Math.Max(1, byPath.Count);
+            int copiedAll = 0, analysedAll = 0;
+            ExportProgress = 0;
+            ExportText = $"Copying 0 of {songs:N0} songs";
+            IsExporting = true;
             var trackProgress = new Progress<Tagr.Core.Rekordbox.UsbTrackStep>(step =>
             {
                 if (!seen.Add((step.Path.ToLowerInvariant(), step.Analysed)) || !byPath.TryGetValue(step.Path, out var lists)) return;
+                if (step.Analysed) analysedAll++; else copiedAll++;
+                ExportProgress = Math.Min(99, (copiedAll + analysedAll) * 50.0 / songs);
+                ExportText = copiedAll < songs ? $"Copying {copiedAll:N0} of {songs:N0} songs"
+                    : analysedAll < songs ? $"Analysing {analysedAll:N0} of {songs:N0} songs" : "Writing the playlists…";
                 foreach (var i in lists)
                 {
                     if (step.Analysed) analysedCount[i]++; else copiedCount[i]++;
@@ -401,6 +424,7 @@ public abstract class PlaylistEditorViewModel : ObservableObject
             }
             finally
             {
+                IsExporting = false;
                 if (!finished) foreach (var p in usb) OnPlaylistProgress(p.Name, 0, "Export didn't finish", false);
             }
             var result2 = LastUsbResult!;
