@@ -138,7 +138,7 @@
                         <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.FillStick, Mode=OneWay}">
                             <NumberBox x:Name="SizeBox" Header="Stick size (GB, formatted)" Minimum="0.5" Maximum="4000" SmallChange="1" LargeChange="8"
                                        SpinButtonPlacementMode="Inline"
-                                       ToolTipService.ToolTip="Add songs until they, with their waveforms and covers, fill a USB stick of this formatted size (what Windows shows as its capacity)"
+                                       ToolTipService.ToolTip="Add songs until they fill a USB stick of this formatted size (what Windows shows as its capacity). Each song counts with its waveforms, cover and share of the Rekordbox database, which is written even if you never use Rekordbox."
                                        Value="{x:Bind ViewModel.SizeGb, Mode=TwoWay}" />
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <Button Content="8" Tag="8" Click="SizePreset_Click" Padding="8,2" ToolTipService.ToolTip="8 GB stick (about 7.6 GB formatted)" />
