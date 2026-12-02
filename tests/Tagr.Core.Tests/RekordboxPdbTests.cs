@@ -117,6 +117,85 @@ public class RekordboxPdbTests
         Assert.Equal([(1u, 3u, 1u), (2u, 1u, 1u), (1u, 4u, 2u)], entries);
     }
 
+    private static List<RekordboxUsbExport.PlannedTrack> PlanOf(IEnumerable<TrackFile> tracks) =>
+        tracks.Select(t => new RekordboxUsbExport.PlannedTrack(t, $"/Contents/{t.Current.Artist}/{t.Current.Album}/{Path.GetFileName(t.Path)}", 44100, 320, 16, 1000)).ToList();
+
+    [Fact]
+    public void Reading_a_database_gives_back_every_row_and_its_tracks_and_playlists()
+    {
+        var tracks = new[] { Song(1), Song(2), Song(3, "Beyoncé", "Dangerously in Love", "Crazy in Love") };
+        var bytes = Build(tracks, [new UsbPlaylist("Party", [tracks[2], tracks[0]]), new UsbPlaylist("Chill", [tracks[1]])]);
+        var db = PdbDatabase.Read(bytes);
+
+        Assert.Equal(["Song 1", "Song 2", "Crazy in Love"], db.Tracks().Select(t => t.Title));
+        Assert.Equal("/Contents/Blur/Parklife/Blur - Song 1.mp3", db.Tracks().First().FilePath);
+        Assert.Equal(["Blur", "Beyoncé"], db.Artists().Select(a => a.Name));
+        Assert.Equal(["Parklife", "Dangerously in Love"], db.Albums().Select(a => a.Name));
+        Assert.Equal(["Party", "Chill"], db.Playlists().Select(p => p.Name));
+        Assert.Equal([(1u, 3u, 1u), (2u, 1u, 1u), (1u, 2u, 2u)], db.Entries());
+        Assert.Equal(27, db.Rows(PdbTable.Columns).Count);
+
+        // Written again unchanged, it reads back the same rows.
+        var again = PdbDatabase.Read(RekordboxUsbExport.BuildDatabase([], [], new DateTime(2026, 11, 29), existing: db));
+        foreach (var table in Enum.GetValues<PdbTable>())
+            Assert.Equal(db.Rows(table).Select(Convert.ToHexString), again.Rows(table).Select(Convert.ToHexString));
+    }
+
+    [Fact]
+    public void Appending_keeps_the_drive_library_and_adds_new_songs_and_playlists()
+    {
+        var old = new[] { Song(1), Song(2) };
+        var drive = PdbDatabase.Read(Build(old, [new UsbPlaylist("Party", old)]));
+        var fresh = new[] { Song(3, "Pulp", "Different Class", "Common People"), Song(4, "Blur", "Parklife", "Girls & Boys") };
+        // Song 2 is already on the drive (track id 2); the new playlist uses it and a new song.
+        var reused = new Dictionary<string, uint> { [old[1].Path] = 2 };
+        var bytes = RekordboxUsbExport.BuildDatabase(PlanOf(fresh), [new UsbPlaylist("Britpop", [old[1], fresh[0], fresh[1]])],
+            new DateTime(2026, 12, 1), existing: drive, existingTrackIds: reused);
+        var db = PdbDatabase.Read(bytes);
+
+        Assert.Equal([1u, 2u, 3u, 4u], db.Tracks().Select(t => t.Id));
+        Assert.Equal(["Blur", "Pulp"], db.Artists().Select(a => a.Name)); // Blur reused, not added twice
+        Assert.Equal(db.Artists().First().Id, db.Tracks().Last().ArtistId);
+        Assert.Equal(["Party", "Britpop"], db.Playlists().Select(p => p.Name));
+        Assert.Equal([1u, 2u], db.Playlists().Select(p => p.SortOrder - db.Playlists().First().SortOrder + 1));
+        Assert.Equal([(1u, 1u, 1u), (2u, 2u, 1u), (1u, 2u, 2u), (2u, 3u, 2u), (3u, 4u, 2u)], db.Entries());
+        Assert.Single(db.Rows(PdbTable.History)); // the drive's own, not a second one
+        Assert.Equal(8, db.Rows(PdbTable.Colors).Count);
+    }
+
+    [Theory]
+    [InlineData(PlaylistConflict.Replace, new[] { "Party" }, 1)]
+    [InlineData(PlaylistConflict.KeepBoth, new[] { "Party", "party 2" }, 3)]
+    [InlineData(PlaylistConflict.Skip, new[] { "Party" }, 2)]
+    public void A_playlist_name_already_on_the_drive_is_replaced_kept_twice_or_skipped(PlaylistConflict choice, string[] names, int entries)
+    {
+        var old = new[] { Song(1), Song(2) };
+        var drive = PdbDatabase.Read(Build(old, [new UsbPlaylist("Party", old)]));
+        var bytes = RekordboxUsbExport.BuildDatabase([], [new UsbPlaylist("party", [old[0]])], new DateTime(2026, 12, 1), existing: drive,
+            existingTrackIds: new Dictionary<string, uint> { [old[0].Path] = 1 },
+            conflicts: new Dictionary<string, PlaylistConflict> { ["Party"] = choice });
+        var db = PdbDatabase.Read(bytes);
+
+        Assert.Equal(names, db.Playlists().Select(p => p.Name));
+        Assert.Equal(entries, db.Entries().Count());
+    }
+
+    [Fact]
+    public void A_song_in_several_playlists_is_copied_once()
+    {
+        TrackFile Copy(string file, string artist, string title, double seconds) =>
+            new($@"D:\Music\{file}.mp3", new TagData { Artist = artist, Title = title }, new ParsedName(artist, title, null), Duration: TimeSpan.FromSeconds(seconds));
+        var a = Copy("Now 34 - 11 Livin Joy", "Livin' Joy", "Don't Stop Movin'", 214);
+        var b = Copy("Definitive - 0042 Livin Joy", "Livin' Joy", "Don't Stop Movin'", 216);   // same song, other album
+        var remix = Copy("Club - Livin Joy 12inch", "Livin' Joy", "Don't Stop Movin'", 412); // another version
+        var other = Copy("Blur", "Blur", "Song 2", 122);
+
+        var lists = RekordboxUsbExport.OneCopyPerSong([new UsbPlaylist("Party", [a, other]), new UsbPlaylist("90s", [b, remix, other, other])]);
+
+        Assert.Equal([a.Path, other.Path], lists[0].Tracks.Select(t => t.Path));
+        Assert.Equal([a.Path, remix.Path, other.Path], lists[1].Tracks.Select(t => t.Path)); // b → a; remix kept; Blur once
+    }
+
     [Fact]
     public void Artwork_rows_and_track_artwork_ids_are_written()
     {

@@ -26,6 +26,32 @@ public sealed partial class MainWindow : Window
         if (App.Library.HasFolders)
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _ = App.Library.RescanAsync());
         WatchSplash();
+        AppWindow.Closing += OnClosing;
+    }
+
+    private bool _closeAnyway;
+
+    /// <summary>Closing during a USB export would leave the drive's playlists unchanged: ask first.</summary>
+    private async void OnClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
+    {
+        if (_closeAnyway || App.ExportsRunning == 0) return;
+        args.Cancel = true;
+        var dialog = new ContentDialog
+        {
+            Title = "An export is still running",
+            Content = new TextBlock
+            {
+                Text = "The songs are still being copied to the USB drive. Its playlists are only written when the copying finishes, so closing now leaves the drive's playlists as they were.",
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = "Stop and close",
+            CloseButtonText = "Keep exporting",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Content.XamlRoot,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        _closeAnyway = true;
+        Close();
     }
 
     /// <summary>Hides the splash as soon as there is something to show: songs found, or the scan done (or no folders).</summary>
@@ -102,7 +128,7 @@ public sealed partial class MainWindow : Window
         if (Player.Current is not { } item) return;
         var track = App.Library.AllTracks.FirstOrDefault(t => string.Equals(t.Path, item.Path, StringComparison.OrdinalIgnoreCase))
                     ?? Tagr.Core.Scanning.LibraryScanner.ReadTrack(item.Path);
-        new Views.BeatGridWindow(track).Activate();
+        Views.BeatGridQueue.Edit([track]);
     }
 
     private void Seek(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
@@ -147,6 +173,7 @@ public sealed partial class MainWindow : Window
                 "review" => typeof(ReviewPage),
                 "playlists" => typeof(PlaylistsPage),
                 "manual" => typeof(ManualPlaylistsPage),
+                "grid" => typeof(BeatGridPage),
                 _ => typeof(LibraryPage),
             };
         if (ContentFrame.CurrentSourcePageType != page || args.IsSettingsSelected)

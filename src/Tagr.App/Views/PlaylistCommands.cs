@@ -87,43 +87,103 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
             vm.DeleteSaved(name);
     }
 
-    public async Task ExportFolderAsync()
+    private static string Describe(IReadOnlyList<ExportPlaylist> lists)
     {
-        var target = await FolderPickerHelper.PickAsync();
-        if (target is null) return;
-        var folder = Path.Combine(target, PlaylistStore.SafeName(vm.PlaylistName));
-        if (await ConfirmAsync("Copy to folder", $"{vm.Rows.Count:N0} songs, {Megabytes()} MB\n{folder}", "Copy"))
-            await vm.ExportToFolderAsync(target);
+        var songs = lists.SelectMany(l => l.Tracks).Select(t => t.Track.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var mb = songs.Sum(Tagr.Core.Rekordbox.UsbSize.FileBytes) / (1024.0 * 1024.0);
+        var what = lists.Count == 1 ? $"\"{lists[0].Name}\"" : $"{lists.Count:N0} playlists";
+        return $"{what}: {songs.Count:N0} songs, {mb:N0} MB";
     }
 
-    public async Task ExportUsbAsync()
+    /// <param name="lists">Playlists to copy; the one being edited when null.</param>
+    public async Task ExportFolderAsync(IReadOnlyList<ExportPlaylist>? lists = null)
     {
+        lists ??= vm.CurrentForExport();
+        var target = await FolderPickerHelper.PickAsync();
+        if (target is null) return;
+        var where = lists.Count == 1 ? Path.Combine(target, PlaylistStore.SafeName(lists[0].Name)) : $"{target} (a folder for each playlist)";
+        if (await ConfirmAsync("Copy to folder", $"{Describe(lists)}\n{where}", "Copy"))
+            await vm.ExportToFolderAsync(target, lists);
+    }
+
+    /// <summary>
+    /// Exports playlists to a Rekordbox USB drive in one go. When the drive already has a library, the new playlists
+    /// are added to it unless the user chooses to replace everything; playlist names already there are asked about.
+    /// </summary>
+    /// <param name="lists">Playlists to export; the one being edited when null.</param>
+    public async Task ExportUsbAsync(IReadOnlyList<ExportPlaylist>? lists = null)
+    {
+        lists ??= vm.CurrentForExport();
         var drive = await FolderPickerHelper.PickAsync();
         if (drive is null) return;
         var existing = File.Exists(Path.Combine(drive, "PIONEER", "rekordbox", "export.pdb"));
-        var (needed, free) = await Task.Run(() => SpaceNeeded(drive));
+        var options = new Tagr.Core.Rekordbox.UsbExportOptions();
+        if (existing)
+        {
+            vm.SetPreparing($"Reading the library on {drive}…");
+            IReadOnlyList<Tagr.Core.Rekordbox.PdbExistingPlaylist> onDrive;
+            Tagr.Core.Rekordbox.RekordboxUsbExport.CopyPreview adding;
+            try
+            {
+                onDrive = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExistingPlaylists(drive));
+                vm.SetPreparing("Working out which songs need copying…");
+                adding = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.Preview(drive,
+                    lists.Select(l => new Tagr.Core.Rekordbox.UsbPlaylist(l.Name, l.Tracks.Select(t => t.Track).ToList())).ToList(), Tagr.Core.Rekordbox.UsbExportMode.Append));
+            }
+            finally { vm.SetPreparing(null); }
+            if (await AskModeAsync(drive, lists, onDrive, adding) is not { } mode) return;
+            options = options with { Mode = mode };
+            if (mode == Tagr.Core.Rekordbox.UsbExportMode.Append)
+            {
+                var clashes = lists.Select(l => l.Name)
+                    .Where(n => onDrive.Any(p => !p.IsFolder && string.Equals(p.Name, n, StringComparison.OrdinalIgnoreCase)))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (clashes.Count > 0)
+                {
+                    if (await AskConflictsAsync(clashes) is not { } conflicts) return;
+                    options = options with { Conflicts = conflicts };
+                }
+            }
+        }
+        var usbLists = lists.Select(l => new Tagr.Core.Rekordbox.UsbPlaylist(l.Name, l.Tracks.Select(t => t.Track).ToList())).ToList();
+        vm.SetPreparing("Working out which songs need copying…");
+        Tagr.Core.Rekordbox.RekordboxUsbExport.CopyPreview preview;
+        try { preview = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.Preview(drive, usbLists, options.Mode)); }
+        finally { vm.SetPreparing(null); }
+        var copyText = $"{preview.Songs:N0} songs: {preview.ToCopy:N0} to copy ({Tagr.Core.Rekordbox.UsbSize.Format(preview.BytesToCopy)})" +
+                       (preview.OnStick > 0 ? $", {preview.OnStick:N0} already on the stick" : "") +
+                       (preview.SharedOrDuplicate > 0 ? $". {preview.SharedOrDuplicate:N0} are in more than one playlist (or the same song from another album) and are copied once." : ".");
+        if (!existing && !await ConfirmAsync("Export to Rekordbox USB", $"{Describe(lists)}\n{drive}\n\n{copyText}", "Export")) return;
+
+        var tracks = lists.SelectMany(l => l.Tracks).ToList();
+        long? free = null;
+        try { free = new DriveInfo(Path.GetPathRoot(drive)!).AvailableFreeSpace; }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { }
+        var needed = preview.BytesToCopy;
         if (free is { } f && needed > f && !await ConfirmAsync("Not enough space",
                 $"This export needs about {Tagr.Core.Rekordbox.UsbSize.Format(needed)} more on {drive}, which has {Tagr.Core.Rekordbox.UsbSize.Format(f)} free. " +
                 "It will stop when the drive is full. Remove some songs, or use a bigger drive.", "Export anyway"))
             return;
-        var text = $"{vm.Rows.Count:N0} songs, {Megabytes()} MB\n{drive}" +
-                   (existing ? "\n\nThe Rekordbox library on this drive will be replaced." : "");
-        if (!await ConfirmAsync("Export to Rekordbox USB", text, existing ? "Replace" : "Export")) return;
 
         // Songs without a proper analysis get no waveform or a shaky beatgrid on the player: ask first.
-        var paths = vm.Rows.Select(r => r.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var check = await Task.Run(() => paths.Select(p => (Path: p, Analysis: App.Analysis.TryGet(p))).ToList());
+        var paths = tracks.Select(r => r.Track.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        vm.SetPreparing("Checking the songs are analyzed…");
+        // Analyses already loaded are known straight away; for the rest only check a saved one exists (quick).
+        List<string> notAnalysed;
+        try { notAnalysed = await Task.Run(() => paths.Where(p => App.AnalysisService.Get(p) is null && !App.Analysis.Has(p)).ToList()); }
+        finally { vm.SetPreparing(null); }
         var failed = paths.Where(p => App.AnalysisService.GetState(p).Phase == AnalysisPhase.Failed).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var missing = check.Where(c => c.Analysis is null && !failed.Contains(c.Path)).Select(c => c.Path).ToList();
-        var estimated = check.Where(c => c.Analysis is { Tempo: null or { IsConfident: false } }).Select(c => c.Path).ToList();
-        var problems = missing.Concat(estimated).Concat(failed).ToList();
+        var missing = notAnalysed.Where(p => !failed.Contains(p)).ToList();
+        // Only songs not analysed yet are asked about. Songs already analysed (even with an estimated BPM) are not
+        // analysed again: the result would be the same.
+        var problems = missing.Concat(failed).ToList();
         HashSet<string>? skip = null;
         if (problems.Count > 0)
         {
-            switch (await AskAboutAnalysisAsync(missing.Count, estimated.Count, failed.Count, problems))
+            switch (await AskAboutAnalysisAsync(missing.Count, 0, failed.Count, problems, tracks))
             {
                 case AnalysisChoice.Analyse:
-                    App.AnalysisService.AnalyseMissing(missing, estimated);
+                    App.AnalysisService.AnalyseMissing(missing, []);
                     while (App.AnalysisService.IsRunning) await Task.Delay(500);
                     break;
                 case AnalysisChoice.Skip:
@@ -133,18 +193,96 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
                     return;
             }
         }
-        await vm.ExportToUsbAsync(drive, skip);
+        var what = lists.Count == 1 ? $"\"{lists[0].Name}\"" : $"{lists.Count} playlists";
+        if (await vm.ExportToUsbAsync(drive, lists, options, skip))
+            await ConfirmAsync("Export finished", $"{vm.StatusText}\n\nIt's safe to remove the drive now.", null);
+        else
+            await ConfirmAsync("Export didn't finish", $"{what} weren't added to {drive}.\n\n{vm.StatusText}", null);
+    }
+
+    /// <summary>Add to the drive's library (the default) or replace it (confirmed, naming the drive). Null to cancel.</summary>
+    private async Task<Tagr.Core.Rekordbox.UsbExportMode?> AskModeAsync(string drive, IReadOnlyList<ExportPlaylist> lists, IReadOnlyList<Tagr.Core.Rekordbox.PdbExistingPlaylist> onDrive,
+        Tagr.Core.Rekordbox.RekordboxUsbExport.CopyPreview adding)
+    {
+        var playlists = onDrive.Count(p => !p.IsFolder);
+        var add = new RadioButton { Content = "Add to what's on the stick", IsChecked = true, GroupName = "mode" };
+        var replace = new RadioButton { Content = "Replace everything on the stick", GroupName = "mode" };
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = Describe(lists), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"{drive} already has a Rekordbox library ({playlists:N0} playlist{(playlists == 1 ? "" : "s")}). Adding keeps its playlists and songs, and songs already on the stick aren't copied again.",
+            TextWrapping = TextWrapping.Wrap, Opacity = 0.8,
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"Adding: {adding.Songs:N0} songs, {adding.ToCopy:N0} to copy ({Tagr.Core.Rekordbox.UsbSize.Format(adding.BytesToCopy)}), {adding.OnStick:N0} already on the stick" +
+                   (adding.SharedOrDuplicate > 0 ? $"; {adding.SharedOrDuplicate:N0} shared between playlists are copied once." : "."),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(add);
+        panel.Children.Add(replace);
+        var dialog = new ContentDialog
+        {
+            Title = "Export to Rekordbox USB",
+            Content = panel,
+            PrimaryButtonText = "Export",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = root(),
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
+        if (replace.IsChecked != true) return Tagr.Core.Rekordbox.UsbExportMode.Append;
+        return await ConfirmAsync("Replace everything on the stick?",
+            $"Everything Rekordbox shows on {drive} ({playlists:N0} playlist{(playlists == 1 ? "" : "s")}, their songs list, analysis and covers) will be replaced by this export. Song files already on the stick are left where they are.",
+            "Replace everything")
+            ? Tagr.Core.Rekordbox.UsbExportMode.Replace
+            : null;
+    }
+
+    /// <summary>For each playlist name already on the drive: replace that playlist, keep both, or skip. Null to cancel.</summary>
+    private async Task<Dictionary<string, Tagr.Core.Rekordbox.PlaylistConflict>?> AskConflictsAsync(IReadOnlyList<string> names)
+    {
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(new TextBlock { Text = "These playlists are already on the stick:", TextWrapping = TextWrapping.Wrap });
+        var boxes = new List<(string Name, ComboBox Box)>();
+        foreach (var name in names)
+        {
+            var box = new ComboBox { Header = name, MinWidth = 260, SelectedIndex = 0 };
+            box.Items.Add("Replace that playlist");
+            box.Items.Add($"Keep both (add as \"{name} 2\")");
+            box.Items.Add("Skip");
+            box.SelectedIndex = 0;
+            boxes.Add((name, box));
+            panel.Children.Add(box);
+        }
+        var dialog = new ContentDialog
+        {
+            Title = names.Count == 1 ? "Playlist already on the stick" : $"{names.Count} playlists already on the stick",
+            Content = new ScrollViewer { MaxHeight = 360, Content = panel },
+            PrimaryButtonText = "Continue",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = root(),
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
+        return boxes.ToDictionary(b => b.Name, b => b.Box.SelectedIndex switch
+        {
+            1 => Tagr.Core.Rekordbox.PlaylistConflict.KeepBoth,
+            2 => Tagr.Core.Rekordbox.PlaylistConflict.Skip,
+            _ => Tagr.Core.Rekordbox.PlaylistConflict.Replace,
+        }, StringComparer.OrdinalIgnoreCase);
     }
 
     private enum AnalysisChoice { Analyse, Export, Skip, Cancel }
 
-    private async Task<AnalysisChoice> AskAboutAnalysisAsync(int missing, int estimated, int failed, IReadOnlyList<string> problems)
+    private async Task<AnalysisChoice> AskAboutAnalysisAsync(int missing, int estimated, int failed, IReadOnlyList<string> problems, IReadOnlyList<RankedTrack> tracks)
     {
         var parts = new List<string>();
         if (missing > 0) parts.Add($"{missing:N0} not analyzed");
         if (estimated > 0) parts.Add($"{estimated:N0} estimated BPM");
         if (failed > 0) parts.Add($"{failed:N0} failed");
-        var names = vm.Rows.Where(r => problems.Contains(r.Path, StringComparer.OrdinalIgnoreCase))
+        var names = tracks.Where(r => problems.Contains(r.Track.Path, StringComparer.OrdinalIgnoreCase))
             .Select(r => $"{r.Artist} – {r.Title}").Distinct().Take(300);
 
         var choice = AnalysisChoice.Cancel;
@@ -180,17 +318,29 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         };
     }
 
-    public async Task SaveM3uAsync()
+    /// <param name="lists">Playlists to save; the one being edited when null. Several are saved as one file each in a folder.</param>
+    public async Task SaveM3uAsync(IReadOnlyList<ExportPlaylist>? lists = null)
     {
-        // .m3u8 is UTF-8, so names with accents survive.
-        if (await SavePickerHelper.PickAsync(vm.SafeName, "M3U playlist", ".m3u8", ".m3u") is { } path)
-            await WriteAsync(path, vm.ToM3u());
+        if (lists is null || lists.Count == 1)
+        {
+            var one = lists?[0];
+            // .m3u8 is UTF-8, so names with accents survive.
+            if (await SavePickerHelper.PickAsync(one is null ? vm.SafeName : PlaylistStore.SafeName(one.Name), "M3U playlist", ".m3u8", ".m3u") is { } path)
+                await WriteAsync(path, one is null ? vm.ToM3u() : PlaylistWriter.ToM3u(one.Tracks));
+            return;
+        }
+        if (await FolderPickerHelper.PickAsync() is not { } folder) return;
+        foreach (var l in lists)
+            await WriteAsync(Path.Combine(folder, PlaylistStore.SafeName(l.Name) + ".m3u8"), PlaylistWriter.ToM3u(l.Tracks));
+        vm.ReportStatus($"Saved {lists.Count:N0} M3U files to {folder}");
     }
 
-    public async Task SaveRekordboxXmlAsync()
+    /// <param name="lists">Playlists to save; the one being edited when null. Several go into one file.</param>
+    public async Task SaveRekordboxXmlAsync(IReadOnlyList<ExportPlaylist>? lists = null)
     {
-        if (await SavePickerHelper.PickAsync(vm.SafeName, "Rekordbox XML", ".xml") is { } path)
-            await WriteAsync(path, vm.ToRekordboxXml());
+        var name = lists is null ? vm.SafeName : lists.Count == 1 ? PlaylistStore.SafeName(lists[0].Name) : "Tagr playlists";
+        if (await SavePickerHelper.PickAsync(name, "Rekordbox XML", ".xml") is { } path)
+            await WriteAsync(path, lists is null ? vm.ToRekordboxXml() : PlaylistWriter.ToRekordboxXml(lists.Select(l => (l.Name, l.Tracks)).ToList()));
     }
 
     public async Task PlayFileAsync(string path)
@@ -249,22 +399,6 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         }
     }
 
-    /// <summary>
-    /// Room the export still needs on the drive (songs already there from an earlier export aren't copied again) and
-    /// the drive's free space, or null when it can't be read.
-    /// </summary>
-    private (long Needed, long? Free) SpaceNeeded(string drive)
-    {
-        long needed = 0;
-        foreach (var p in Tagr.Core.Rekordbox.RekordboxUsbExport.Plan(vm.Rows.Select(r => r.Track.Track).ToList()))
-        {
-            var target = Path.Combine(drive, p.DrivePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
-            var there = Tagr.Core.Rekordbox.UsbSize.FileBytes(target);
-            needed += Tagr.Core.Rekordbox.UsbSize.TrackBytes(p.Track) - (there == p.FileSize ? there : 0);
-        }
-        try { return (needed, new DriveInfo(Path.GetPathRoot(drive)!).AvailableFreeSpace); }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return (needed, null); }
-    }
 
     private string Megabytes() => (vm.TotalBytes / (1024.0 * 1024.0)).ToString("N0");
 

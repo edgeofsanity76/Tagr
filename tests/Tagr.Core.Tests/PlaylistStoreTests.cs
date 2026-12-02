@@ -20,6 +20,23 @@ public class PlaylistStoreTests : IDisposable
     }
 
     [Fact]
+    public void Smart_playlist_settings_are_saved_with_it_and_kept_when_it_is_edited()
+    {
+        var store = new PlaylistStore(Path.Combine(_dir, "lists"));
+        var songs = new[] { RealSong("Blur", "Song 2"), RealSong("Oasis", "Wonderwall") };
+        var path = store.Save("80s", songs.Select(s => new RankedTrack(s, 1, "")), "Party", "{\"Theme\":3,\"Hours\":2}");
+
+        Assert.Equal("{\"Theme\":3,\"Hours\":2}", PlaylistStore.ReadSettings(path));
+        Assert.Equal(songs.Select(s => s.Path), PlaylistReader.ReadM3u(path)); // players skip the comment line
+        Assert.Equal("Party", PlaylistStore.ReadDescription(path));
+
+        // Edited later (on the Playlists tab, which knows nothing of the settings): they stay.
+        store.Save("80s", songs.Take(1).Select(s => new RankedTrack(s, 1, "")), "Party");
+        Assert.Equal("{\"Theme\":3,\"Hours\":2}", PlaylistStore.ReadSettings(path));
+        Assert.Null(PlaylistStore.ReadSettings(store.Save("Plain", songs.Select(s => new RankedTrack(s, 1, "")))));
+    }
+
+    [Fact]
     public void Save_list_open_rename_and_delete()
     {
         var store = new PlaylistStore(Path.Combine(_dir, "lists"));

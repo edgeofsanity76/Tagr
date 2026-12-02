@@ -90,20 +90,18 @@ internal static class TrackMenu
             await App.Review.MatchAsync(tracks);
         }));
         menu.Items.Add(Item("Edit tags…", "", async () => await EditAsync(root, tracks)));
-        menu.Items.Add(Item("Analyze", "", () => App.AnalysisService.Reanalyse(tracks.Select(t => t.Path).ToList())));
+        // Analyze only songs not analysed yet; "Analyze again" redoes the ones that are.
+        var analysePaths = tracks.Select(t => t.Path).ToList();
+        var notYet = analysePaths.Where(p => App.AnalysisService.Get(p) is null).ToList();
+        var analyze = Item(notYet.Count == 0 ? "Analyzed" : notYet.Count == analysePaths.Count ? "Analyze" : $"Analyze {notYet.Count} not analyzed yet", "",
+            () => App.AnalysisService.Add(notYet), enabled: notYet.Count > 0);
+        ToolTipService.SetToolTip(analyze, "Find the tempo, key and waveform of songs not analyzed yet (songs already analyzed are left as they are)");
+        menu.Items.Add(analyze);
+        if (notYet.Count < analysePaths.Count)
+            menu.Items.Add(Item("Analyze again", "", () => App.AnalysisService.Reanalyse(analysePaths.Except(notYet).ToList())));
         menu.Items.Add(Item("Write BPM", "", async () => await App.Review.WriteBpmAsync(tracks)));
-        var grid = new MenuFlyoutSubItem { Text = "Beat grid" };
-        var paths = tracks.Select(t => t.Path).ToList();
-        grid.Items.Add(Item(tracks.Count > 1 ? $"Edit {tracks.Count} grids…" : "Edit…", "", () => new BeatGridWindow(tracks, 0).Activate()));
-        grid.Items.Add(new MenuFlyoutSeparator());
-        grid.Items.Add(Item("Move half a beat", "", () => BeatGrids.Nudge(paths, null)));
-        grid.Items.Add(Item("Bar starts one beat later", "", () => BeatGrids.NudgeBeats(paths, 1)));
-        grid.Items.Add(Item("Bar starts one beat earlier", "", () => BeatGrids.NudgeBeats(paths, -1)));
-        grid.Items.Add(Item("Earlier 10 ms", "", () => BeatGrids.Nudge(paths, -0.010)));
-        grid.Items.Add(Item("Later 10 ms", "", () => BeatGrids.Nudge(paths, 0.010)));
-        grid.Items.Add(new MenuFlyoutSeparator());
-        grid.Items.Add(Item("Reset", "", () => BeatGrids.Reset(paths)));
-        ToolTipService.SetToolTip(grid, "Line the grid up with the kick drum; used when exporting to a Rekordbox USB drive");
+        var grid = Item(tracks.Count > 1 ? $"Beat grid ({tracks.Count})" : "Beat grid", "", () => BeatGridQueue.Edit(tracks));
+        ToolTipService.SetToolTip(grid, "Open in the Beat grid tab to line the grid up with the beat (used for Rekordbox USB exports)");
         menu.Items.Add(grid);
         menu.Items.Add(Item("Show in Explorer", "", () =>
             System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{tracks[0].Path}\"")));
