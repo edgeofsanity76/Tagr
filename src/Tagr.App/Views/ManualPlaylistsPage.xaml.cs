@@ -153,6 +153,8 @@ public sealed partial class ManualPlaylistsPage : Page
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Item(count == 1 ? "Save as M3U…" : "Save as M3U files…", "", BulkM3u_Click));
         menu.Items.Add(Item("Save as Rekordbox XML…", "", BulkXml_Click));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Item(count == 1 ? "New playlist from this…" : "New playlist from these…", "", NewFrom_Click));
         if (count == 1)
         {
             menu.Items.Add(new MenuFlyoutSeparator());
@@ -161,6 +163,16 @@ public sealed partial class ManualPlaylistsPage : Page
         }
         menu.ShowAt(SavedList, e.GetPosition(SavedList));
         e.Handled = true;
+    }
+
+    /// <summary>A new playlist from the selected playlists' songs that pass a filter (years, genre, BPM, stars, artist).</summary>
+    private async void NewFrom_Click(object sender, RoutedEventArgs e)
+    {
+        if (await SelectedForExportAsync() is not { } lists) return;
+        var sources = lists.Select(l => (l.Name, (IReadOnlyList<TrackFile>)l.Tracks.Select(t => t.Track).ToList())).ToList();
+        if (await PlaylistFromDialog.AskAsync(XamlRoot, sources) is not { } made) return;
+        ViewModel.CreateFrom(made.Name, made.Tracks, made.Description);
+        SavedList.SelectedItem = ViewModel.SelectedItem;
     }
 
     private async void BulkUsb_Click(object sender, RoutedEventArgs e) { if (await SelectedForExportAsync() is { } l) await _commands.ExportUsbAsync(l); }

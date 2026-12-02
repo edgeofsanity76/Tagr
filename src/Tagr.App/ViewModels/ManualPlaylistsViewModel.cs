@@ -168,6 +168,18 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
     }
 
     /// <summary>Re-reads the saved playlists (e.g. after the Smart playlist page saved one).</summary>
+    /// <summary>Saves songs as a new playlist (with a name not in use) and opens it.</summary>
+    public void CreateFrom(string name, IReadOnlyList<TrackFile> tracks, string description)
+    {
+        var first = PlaylistStore.SafeName(string.IsNullOrWhiteSpace(name) ? "New playlist" : name.Trim());
+        var unique = first;
+        for (var n = 2; Store.Exists(unique); n++) unique = $"{first} {n}";
+        Store.Save(unique, tracks.Select(t => new RankedTrack(t, 0, "")), description);
+        Refresh();
+        if (SavedPlaylists.FirstOrDefault(p => p.Name == unique) is { } saved) Selected = saved;
+        StatusText = $"Made \"{unique}\" with {tracks.Count:N0} songs";
+    }
+
     public void Refresh(string? selectName = null)
     {
         _items = null;
