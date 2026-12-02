@@ -86,9 +86,10 @@ public static class RekordboxUsbExport
         var existing = options.Mode == UsbExportMode.Append && File.Exists(dbPath)
             ? PdbDatabase.Read(await File.ReadAllBytesAsync(dbPath, cancellationToken).ConfigureAwait(false))
             : null;
-        var all = Plan(tracks);
+        var all = Plan(tracks, readAudio: false);
         var reused = existing is null ? new Dictionary<string, PdbExistingTrack>() : MatchExisting(all, existing);
-        var plan = all.Where(p => !reused.ContainsKey(p.Track.Path)).ToList();
+        // Only songs that get a new database row need their audio details read from the file.
+        var plan = all.Where(p => !reused.ContainsKey(p.Track.Path)).Select(WithAudio).ToList();
         // Songs already in the drive's library are done straight away.
         foreach (var path in reused.Keys)
         {
@@ -255,7 +256,7 @@ public static class RekordboxUsbExport
         var before = playlists.SelectMany(p => p.Tracks).Count();
         var unique = OneCopyPerSong(playlists);
         var tracks = unique.SelectMany(p => p.Tracks).DistinctBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();
-        var plan = Plan(tracks);
+        var plan = Plan(tracks, readAudio: false); // paths and sizes only: quick
         var dbPath = Path.Combine(driveRoot, "PIONEER", "rekordbox", "export.pdb");
         PdbDatabase? existing = null;
         if (mode == UsbExportMode.Append && File.Exists(dbPath))
@@ -377,7 +378,9 @@ public static class RekordboxUsbExport
     /// <summary>Where each song goes on the drive, and its audio details.</summary>
     public sealed record PlannedTrack(TrackFile Track, string DrivePath, uint SampleRate, uint BitrateKbps, ushort SampleDepth, uint FileSize);
 
-    public static List<PlannedTrack> Plan(IReadOnlyList<TrackFile> tracks)
+    /// <param name="readAudio">Also read each file's sample rate and bitrate (opens every file, so it's slow for big
+    /// exports); without it only the path and size are filled in, and <see cref="WithAudio"/> adds the rest later.</param>
+    public static List<PlannedTrack> Plan(IReadOnlyList<TrackFile> tracks, bool readAudio = true)
     {
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var plan = new List<PlannedTrack>(tracks.Count);
@@ -391,27 +394,31 @@ public static class RekordboxUsbExport
             var path = $"/Contents/{artist}/{album}/{file}";
             for (var n = 2; !used.Add(path); n++) path = $"/Contents/{artist}/{album}/{Segment(name, "Track")} ({n}){ext}";
 
-            uint sampleRate = 44100, bitrate = 0;
-            ushort depth = 16;
-            uint size = 0;
-            try
-            {
-                size = (uint)Math.Min(uint.MaxValue, new FileInfo(t.Path).Length);
-                using var f = TagLib.File.Create(t.Path, TagLib.ReadStyle.Average);
-                if (f.Properties is { } p)
-                {
-                    if (p.AudioSampleRate > 0) sampleRate = (uint)p.AudioSampleRate;
-                    if (p.AudioBitrate > 0) bitrate = (uint)p.AudioBitrate;
-                    if (p.BitsPerSample > 0) depth = (ushort)p.BitsPerSample;
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagLib.CorruptFileException or TagLib.UnsupportedFormatException)
-            {
-                // Keep the defaults; the player reads the real values from the file.
-            }
-            plan.Add(new PlannedTrack(t, path, sampleRate, bitrate, depth, size));
+            var size = (uint)Math.Min(uint.MaxValue, UsbSize.FileBytes(t.Path));
+            var planned = new PlannedTrack(t, path, 44100, 0, 16, size);
+            plan.Add(readAudio ? WithAudio(planned) : planned);
         }
         return plan;
+    }
+
+    /// <summary>The planned song with its sample rate, bitrate and bit depth read from the file (defaults if it can't be read).</summary>
+    public static PlannedTrack WithAudio(PlannedTrack p)
+    {
+        try
+        {
+            using var f = TagLib.File.Create(p.Track.Path, TagLib.ReadStyle.Average);
+            if (f.Properties is not { } a) return p;
+            return p with
+            {
+                SampleRate = a.AudioSampleRate > 0 ? (uint)a.AudioSampleRate : p.SampleRate,
+                BitrateKbps = a.AudioBitrate > 0 ? (uint)a.AudioBitrate : p.BitrateKbps,
+                SampleDepth = a.BitsPerSample > 0 ? (ushort)a.BitsPerSample : p.SampleDepth,
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TagLib.CorruptFileException or TagLib.UnsupportedFormatException)
+        {
+            return p; // keep the defaults; the player reads the real values from the file
+        }
     }
 
     /// <summary>Builds export.pdb for the planned tracks and playlists.</summary>

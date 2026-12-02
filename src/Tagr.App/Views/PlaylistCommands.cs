@@ -120,9 +120,17 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         var options = new Tagr.Core.Rekordbox.UsbExportOptions();
         if (existing)
         {
-            var onDrive = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExistingPlaylists(drive));
-            var adding = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.Preview(drive,
-                lists.Select(l => new Tagr.Core.Rekordbox.UsbPlaylist(l.Name, l.Tracks.Select(t => t.Track).ToList())).ToList(), Tagr.Core.Rekordbox.UsbExportMode.Append));
+            vm.SetPreparing($"Reading the library on {drive}…");
+            IReadOnlyList<Tagr.Core.Rekordbox.PdbExistingPlaylist> onDrive;
+            Tagr.Core.Rekordbox.RekordboxUsbExport.CopyPreview adding;
+            try
+            {
+                onDrive = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.ExistingPlaylists(drive));
+                vm.SetPreparing("Working out which songs need copying…");
+                adding = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.Preview(drive,
+                    lists.Select(l => new Tagr.Core.Rekordbox.UsbPlaylist(l.Name, l.Tracks.Select(t => t.Track).ToList())).ToList(), Tagr.Core.Rekordbox.UsbExportMode.Append));
+            }
+            finally { vm.SetPreparing(null); }
             if (await AskModeAsync(drive, lists, onDrive, adding) is not { } mode) return;
             options = options with { Mode = mode };
             if (mode == Tagr.Core.Rekordbox.UsbExportMode.Append)
@@ -138,7 +146,10 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
             }
         }
         var usbLists = lists.Select(l => new Tagr.Core.Rekordbox.UsbPlaylist(l.Name, l.Tracks.Select(t => t.Track).ToList())).ToList();
-        var preview = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.Preview(drive, usbLists, options.Mode));
+        vm.SetPreparing("Working out which songs need copying…");
+        Tagr.Core.Rekordbox.RekordboxUsbExport.CopyPreview preview;
+        try { preview = await Task.Run(() => Tagr.Core.Rekordbox.RekordboxUsbExport.Preview(drive, usbLists, options.Mode)); }
+        finally { vm.SetPreparing(null); }
         var copyText = $"{preview.Songs:N0} songs: {preview.ToCopy:N0} to copy ({Tagr.Core.Rekordbox.UsbSize.Format(preview.BytesToCopy)})" +
                        (preview.OnStick > 0 ? $", {preview.OnStick:N0} already on the stick" : "") +
                        (preview.SharedOrDuplicate > 0 ? $". {preview.SharedOrDuplicate:N0} are in more than one playlist (or the same song from another album) and are copied once." : ".");
@@ -156,9 +167,13 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
 
         // Songs without a proper analysis get no waveform or a shaky beatgrid on the player: ask first.
         var paths = tracks.Select(r => r.Track.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var check = await Task.Run(() => paths.Select(p => (Path: p, Analysis: App.Analysis.TryGet(p))).ToList());
+        vm.SetPreparing("Checking the songs are analyzed…");
+        // Analyses already loaded are known straight away; for the rest only check a saved one exists (quick).
+        List<string> notAnalysed;
+        try { notAnalysed = await Task.Run(() => paths.Where(p => App.AnalysisService.Get(p) is null && !App.Analysis.Has(p)).ToList()); }
+        finally { vm.SetPreparing(null); }
         var failed = paths.Where(p => App.AnalysisService.GetState(p).Phase == AnalysisPhase.Failed).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var missing = check.Where(c => c.Analysis is null && !failed.Contains(c.Path)).Select(c => c.Path).ToList();
+        var missing = notAnalysed.Where(p => !failed.Contains(p)).ToList();
         // Only songs not analysed yet are asked about. Songs already analysed (even with an estimated BPM) are not
         // analysed again: the result would be the same.
         var problems = missing.Concat(failed).ToList();

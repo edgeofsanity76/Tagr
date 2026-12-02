@@ -34,7 +34,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{x:Bind ViewModel.ExportText, Mode=OneWay}" VerticalAlignment="Center" MinWidth="220" />
-                <ProgressBar Grid.Column="1" Value="{x:Bind ViewModel.ExportProgress, Mode=OneWay}" Maximum="100" VerticalAlignment="Center" />
+                <ProgressBar Grid.Column="1" Value="{x:Bind ViewModel.ExportProgress, Mode=OneWay}" Maximum="100" VerticalAlignment="Center"
+                             IsIndeterminate="{x:Bind ViewModel.ExportPreparing, Mode=OneWay}" />
                 <Button Grid.Column="2" Content="Stop" Click="StopExport_Click" ToolTipService.ToolTip="Stop the export (the stick's playlists stay as they were; songs already copied are kept)" />
             </Grid>
         </Border>

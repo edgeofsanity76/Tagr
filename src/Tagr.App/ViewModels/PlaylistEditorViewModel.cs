@@ -111,6 +111,19 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     /// <summary>"Copying 120 of 400 songs", "Analysing…", "Writing playlists…".</summary>
     public string ExportText { get => _exportText; private set => SetProperty(ref _exportText, value); }
 
+    private bool _exportPreparing;
+
+    /// <summary>Getting ready to export (reading the stick, working out what to copy): the bar runs without a figure.</summary>
+    public bool ExportPreparing { get => _exportPreparing; private set => SetProperty(ref _exportPreparing, value); }
+
+    /// <summary>Shows (or with null, hides) what the export is doing before it starts, so the pause isn't silent.</summary>
+    public void SetPreparing(string? text)
+    {
+        ExportPreparing = text is not null;
+        IsExporting = text is not null;
+        ExportText = text ?? "";
+    }
+
     /// <summary>For example "62 songs · 4h 02m".</summary>
     public string SummaryText { get => _summaryText; private set => SetProperty(ref _summaryText, value); }
 
@@ -395,6 +408,7 @@ public abstract class PlaylistEditorViewModel : ObservableObject
             var songs = Math.Max(1, byPath.Count);
             int copiedAll = 0, analysedAll = 0;
             ExportProgress = 0;
+            ExportPreparing = false;
             ExportText = $"Copying 0 of {songs:N0} songs";
             IsExporting = true;
             var trackProgress = new Progress<Tagr.Core.Rekordbox.UsbTrackStep>(step =>

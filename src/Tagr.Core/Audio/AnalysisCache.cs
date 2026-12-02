@@ -47,6 +47,13 @@ public sealed class AnalysisCache(string? folder = null)
         }
     }
 
+    /// <summary>Whether a song has a saved analysis (only checks the file is there, so it is quick).</summary>
+    public bool Has(string audioPath)
+    {
+        try { return File.Exists(Resolve(audioPath)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+
     /// <summary>Deletes the saved analysis of a song, so it is analysed again next time.</summary>
     public void Forget(string audioPath)
     {
