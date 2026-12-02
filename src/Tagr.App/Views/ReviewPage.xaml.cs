@@ -10,6 +10,7 @@ public sealed partial class ReviewPage : Page
     public ReviewPage()
     {
         InitializeComponent();
+        Loaded += (_, _) => SortHeaders.Mark(ResultsHeader, ViewModel.SortColumn, ViewModel.SortDescending);
         TrackMenu.Attach(Results, r => (r as MatchRow)?.Track);
         Sections.SelectedItem = Sections.Items[ViewModel.SectionIndex];
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
@@ -99,10 +100,12 @@ public sealed partial class ReviewPage : Page
             new Microsoft.UI.Xaml.Input.FindNextElementOptions { SearchRoot = XamlRoot.Content });
     }
 
+    /// <summary>Click a column heading: sort by it (again to reverse). Grouping is chosen in "Group by".</summary>
     private void GroupHeading_Click(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).Tag is string tag && Enum.TryParse<MatchGroupBy>(tag, out var by))
-            ViewModel.ToggleGroupBy(by);
+        if (((FrameworkElement)sender).Tag is not string key) return;
+        ViewModel.SortBy(key);
+        SortHeaders.Mark(ResultsHeader, ViewModel.SortColumn, ViewModel.SortDescending);
     }
 
     private async void Match_Click(object sender, RoutedEventArgs e)

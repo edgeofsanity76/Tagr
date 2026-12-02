@@ -252,7 +252,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Grid Padding="16,8,28,8" ColumnSpacing="{x:Bind vm:AdaptiveLayout.Current.ListSpacing, Mode=OneWay}"
+                    <Grid x:Name="SongHeader" ToolTipService.ToolTip="Click a column heading to sort by it; click again to reverse" Padding="16,8,28,8" ColumnSpacing="{x:Bind vm:AdaptiveLayout.Current.ListSpacing, Mode=OneWay}"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="60" />
@@ -266,15 +266,15 @@
                             <ColumnDefinition Width="52" />
                             <ColumnDefinition Width="32" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="#" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="1" Text="Song" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="#" Tag="Number" Tapped="SortHeader_Tapped" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="Song" Tag="Title" Tapped="SortHeader_Tapped" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="2" Text="Waveform" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
-                        <TextBlock Grid.Column="3" Text="BPM" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="4" Text="Key" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="5" Text="Year" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
-                        <TextBlock Grid.Column="6" Text="Genre" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
-                        <TextBlock Grid.Column="7" Text="Rating" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="8" Text="Time" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="3" Text="BPM" Tag="Bpm" Tapped="SortHeader_Tapped" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="4" Text="Key" Tag="Key" Tapped="SortHeader_Tapped" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="5" Text="Year" Tag="Year" Tapped="SortHeader_Tapped" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
+                        <TextBlock Grid.Column="6" Text="Genre" Tag="Genre" Tapped="SortHeader_Tapped" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
+                        <TextBlock Grid.Column="7" Text="Rating" Tag="Rating" Tapped="SortHeader_Tapped" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="8" Text="Time" Tag="Time" Tapped="SortHeader_Tapped" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                     </Grid>
 
                     <StackPanel Grid.Row="1" Canvas.ZIndex="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10"

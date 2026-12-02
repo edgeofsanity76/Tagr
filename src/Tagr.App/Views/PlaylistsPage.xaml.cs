@@ -9,6 +9,19 @@ public sealed partial class PlaylistsPage : Page
 {
     private readonly SongSearch _songSearch;
 
+    /// <summary>Click a column heading: sort the playlist by it (again to reverse).</summary>
+    private void SongHeader_SortTapped(string key)
+    {
+        ViewModel.SortBy(key);
+    }
+
+    private void MarkSort(object? sender, EventArgs e) => SortHeaders.Mark(SongHeader, ViewModel.SortKey, ViewModel.SortDescending);
+
+    private void SortHeader_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is string key) SongHeader_SortTapped(key);
+    }
+
     private void SongSearch_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => _songSearch.Search(sender.Text);
 
     private readonly PlaylistCommands _commands;
@@ -16,6 +29,8 @@ public sealed partial class PlaylistsPage : Page
     public PlaylistsPage()
     {
         InitializeComponent();
+        Loaded += (_, _) => { ViewModel.SortChanged += MarkSort; MarkSort(null, EventArgs.Empty); };
+        Unloaded += (_, _) => ViewModel.SortChanged -= MarkSort;
         _songSearch = new SongSearch(Songs, ViewModel, SongSearchCount);
         _commands = new PlaylistCommands(ViewModel, () => XamlRoot);
         TrackMenu.Attach(Songs, r => (r as PlaylistRow)?.Track.Track, rows => { foreach (var r in rows.OfType<PlaylistRow>()) ViewModel.Remove(r); });
