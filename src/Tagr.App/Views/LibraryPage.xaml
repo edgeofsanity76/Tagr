@@ -217,16 +217,23 @@
         <GridView x:Name="AlbumGrid" Grid.Row="2" Visibility="{x:Bind ViewModel.ShowAlbums, Mode=OneWay}"
                   ItemsSource="{x:Bind ViewModel.VisibleAlbums, Mode=OneWay}" SelectionMode="Extended"
                   IsItemClickEnabled="True" ItemClick="Album_ItemClick">
+            <GridView.ItemContainerStyle>
+                <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                    <Setter Property="VerticalContentAlignment" Value="Top" />
+                </Style>
+            </GridView.ItemContainerStyle>
             <GridView.ItemTemplate>
                 <DataTemplate x:DataType="vm:AlbumItem">
-                    <StackPanel Width="168" Spacing="2" Margin="4,4,4,10">
+                    <!-- Every tile the same size: the title takes up to two lines, the rest one line each -->
+                    <StackPanel Width="168" Height="258" Spacing="2" Margin="4,4,4,10" VerticalAlignment="Top">
                         <Grid Width="160" Height="160" CornerRadius="6" Background="{ThemeResource LayerFillColorDefaultBrush}">
                             <FontIcon Glyph="&#xE93C;" FontSize="48" Opacity="0.35" Visibility="{x:Bind HasNoCover, Mode=OneWay}" />
                             <Image Source="{x:Bind Cover, Mode=OneWay}" Stretch="UniformToFill" />
                         </Grid>
-                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" Margin="0,6,0,0" />
-                        <TextBlock Text="{x:Bind Artist}" TextTrimming="CharacterEllipsis" Opacity="0.8" />
-                        <TextBlock Text="{x:Bind Details}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" />
+                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" Margin="0,6,0,0"
+                                   TextWrapping="WrapWholeWords" MaxLines="2" Height="40" ToolTipService.ToolTip="{x:Bind Title}" />
+                        <TextBlock Text="{x:Bind Artist}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Opacity="0.8" />
+                        <TextBlock Text="{x:Bind Details}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" Opacity="0.6" />
                     </StackPanel>
                 </DataTemplate>
             </GridView.ItemTemplate>
