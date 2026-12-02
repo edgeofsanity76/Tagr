@@ -42,6 +42,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         public int? ToYear { get; init; }
         public double? Hours { get; init; }
         public double? SizeGb { get; init; }
+        public bool FillStick { get; init; }
         public double Strictness { get; init; }
         public bool AvoidExplicit { get; init; }
         public List<string> Ages { get; init; } = [];
@@ -60,7 +61,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     {
         Theme = _themeIndex, Keywords = Keywords, Genres = Genres,
         FromYear = double.IsNaN(FromYear) ? null : (int)FromYear, ToYear = double.IsNaN(ToYear) ? null : (int)ToYear,
-        Hours = Value(Hours), SizeGb = Value(SizeGb), Strictness = Strictness, AvoidExplicit = AvoidExplicit,
+        Hours = Value(Hours), SizeGb = Value(SizeGb), FillStick = _fillStick, Strictness = Strictness, AvoidExplicit = AvoidExplicit,
         Ages = [.. _ages], MinBpm = Value(MinBpm), MaxBpm = Value(MaxBpm), MinStars = Value(MinStars), Keys = [.. _keys],
         HarmonicMix = HarmonicMix, Artists = Artists, ExcludeArtists = ExcludeArtists,
     });
@@ -80,7 +81,9 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         FromYear = s.FromYear ?? double.NaN;
         ToYear = s.ToYear ?? double.NaN;
         Hours = s.Hours ?? double.NaN;
-        SizeGb = s.SizeGb ?? double.NaN;
+        SizeGb = s.SizeGb ?? 32;
+        // Settings saved before the choice existed: a size with no length meant filling a stick.
+        FillStick = s.FillStick || (s.SizeGb is not null && s.Hours is null);
         Strictness = s.Strictness;
         AvoidExplicit = s.AvoidExplicit;
         _ages.Clear();
@@ -195,17 +198,42 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     public double FromYear { get => _fromYear; set => SetProperty(ref _fromYear, value); }
     public double ToYear { get => _toYear; set => SetProperty(ref _toYear, value); }
     /// <summary>Length in hours; empty (NaN) for no time limit when a size limit is set.</summary>
-    public double Hours { get => _hours; set { if (SetProperty(ref _hours, double.IsNaN(value) ? double.NaN : Math.Clamp(value, 0.25, 24))) RefreshSummary(); } }
+    /// <summary>Length in hours (used when filling to a length).</summary>
+    public double Hours { get => _hours; set { if (SetProperty(ref _hours, double.IsNaN(value) ? 3 : Math.Clamp(value, 0.25, 24))) RefreshSummary(); } }
+
+    private bool _fillStick;
+
+    /// <summary>Fill a USB stick of <see cref="SizeGb"/> instead of playing for <see cref="Hours"/>.</summary>
+    public bool FillStick
+    {
+        get => _fillStick;
+        set
+        {
+            if (!SetProperty(ref _fillStick, value)) return;
+            if (value && double.IsNaN(SizeGb)) SizeGb = 32;
+            OnPropertyChanged(nameof(FillLength));
+            OnPropertyChanged(nameof(TargetIndex));
+            RefreshSummary();
+        }
+    }
+
+    public bool FillLength => !_fillStick;
+
+    /// <summary>0 = fill to a length, 1 = fill a stick (for the radio buttons).</summary>
+    public int TargetIndex { get => _fillStick ? 1 : 0; set { if (value is 0 or 1) FillStick = value == 1; } }
 
     private double _sizeGb = double.NaN;
 
     /// <summary>Stick size in GB (as printed on it); empty (NaN) for no size limit.</summary>
-    public double SizeGb { get => _sizeGb; set { if (SetProperty(ref _sizeGb, double.IsNaN(value) ? double.NaN : Math.Clamp(value, 0.5, 4000))) RefreshSummary(); } }
+    public double SizeGb { get => _sizeGb; set { if (SetProperty(ref _sizeGb, double.IsNaN(value) ? 32 : Math.Clamp(value, 0.5, 4000))) RefreshSummary(); } }
 
     /// <summary>The time limit used: the length entered, or 3 hours when neither limit is set.</summary>
     private TimeSpan TimeTarget => TimeSpan.FromHours(double.IsNaN(Hours) ? 3 : Hours);
 
-    private bool LimitTime => !double.IsNaN(Hours) || double.IsNaN(SizeGb);
+    /// <summary>The stick size used, or null when filling to a length.</summary>
+    private double? StickGb => _fillStick && !double.IsNaN(SizeGb) ? SizeGb : null;
+
+    private bool LimitTime => StickGb is null;
     public bool AvoidExplicit { get => _avoidExplicit; set => SetProperty(ref _avoidExplicit, value); }
 
     // Filters: applied to the library before the theme picks songs.
@@ -272,7 +300,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         var text = $"{count:N0} songs · {Format(total)}" + (LimitTime ? $" of {Format(TimeTarget)}" : "");
         var bytes = TotalExportBytes;
         return text + $" · {Tagr.Core.Rekordbox.UsbSize.Format(bytes)}" +
-               (double.IsNaN(SizeGb) ? "" : $" of {Tagr.Core.Rekordbox.UsbSize.Format(Tagr.Core.Rekordbox.UsbSize.Usable(SizeGb))} usable");
+               (StickGb is { } gb ? $" of {Tagr.Core.Rekordbox.UsbSize.Format(Tagr.Core.Rekordbox.UsbSize.Usable(gb))} usable" : "");
     }
 
     /// <summary>Creates a playlist. <paramref name="reshuffle"/> picks a different mix from the same settings.</summary>
@@ -321,7 +349,7 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
         var request = new PlaylistRequest(theme, Crowd.Presets[0], TimeTarget, _seed, AvoidExplicit)
         {
             LimitTime = LimitTime,
-            TargetBytes = double.IsNaN(SizeGb) ? null : Tagr.Core.Rekordbox.UsbSize.Usable(SizeGb),
+            TargetBytes = StickGb is { } stick ? Tagr.Core.Rekordbox.UsbSize.Usable(stick) : null,
             Crowds = SelectedCrowds,
             LibraryRoots = App.Settings.LibraryFolders,
             Strictness = Strictness / 100,

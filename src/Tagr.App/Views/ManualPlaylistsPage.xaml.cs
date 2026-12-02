@@ -34,7 +34,17 @@ public sealed partial class ManualPlaylistsPage : Page
         ViewModel.Description = answer.Description;
         if (answer.Name != p.Name) await _commands.RenameToAsync(p.Name, answer.Name);
     }
-    private async void Delete_Click(object sender, RoutedEventArgs e) { if (ViewModel.Selected is { } p) await _commands.DeleteAsync(p.Name); }
+    /// <summary>Deletes the selected playlists (one, or several at once after one question). The songs are kept.</summary>
+    private async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        var names = SavedList.SelectedItems.OfType<SavedPlaylistItem>().Select(i => i.Name).ToList();
+        if (names.Count == 0 && ViewModel.Selected is { } p) names.Add(p.Name);
+        if (names.Count == 0) return;
+        if (names.Count == 1) { await _commands.DeleteAsync(names[0]); return; }
+        var list = string.Join(", ", names.Take(8)) + (names.Count > 8 ? $" and {names.Count - 8} more" : "");
+        if (!await _commands.ConfirmAsync($"Delete {names.Count} playlists?", $"{list}\n\nThe songs themselves are not deleted.", $"Delete {names.Count}")) return;
+        foreach (var name in names) ViewModel.DeleteSaved(name);
+    }
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
     private void Clear_Click(object sender, RoutedEventArgs e) => ViewModel.Clear();
     private void PlayAll_Click(object sender, RoutedEventArgs e) => _commands.PlayFrom(0);
@@ -68,8 +78,8 @@ public sealed partial class ManualPlaylistsPage : Page
         var many = selected.Count > 1;
         MultiPanel.Visibility = many ? Visibility.Visible : Visibility.Collapsed;
         PlaylistPane.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
-        // Rename and Delete work on one playlist.
-        RenameButton.Visibility = DeleteButton.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
+        // Rename works on one playlist; Delete on all the selected ones.
+        RenameButton.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
         var version = ++_summaryVersion;
         if (!many) return;
         var songs = selected.Sum(p => p.Songs);
@@ -155,12 +165,9 @@ public sealed partial class ManualPlaylistsPage : Page
         menu.Items.Add(Item("Save as Rekordbox XML…", "", BulkXml_Click));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Item(count == 1 ? "New playlist from this…" : "New playlist from these…", "", NewFrom_Click));
-        if (count == 1)
-        {
-            menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(Item("Rename…", "", Rename_Click));
-            menu.Items.Add(Item("Delete…", "", Delete_Click));
-        }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        if (count == 1) menu.Items.Add(Item("Rename…", "", Rename_Click));
+        menu.Items.Add(Item(count == 1 ? "Delete…" : $"Delete {count} playlists…", "", Delete_Click));
         menu.ShowAt(SavedList, e.GetPosition(SavedList));
         e.Handled = true;
     }

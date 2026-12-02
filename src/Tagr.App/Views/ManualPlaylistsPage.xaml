@@ -38,7 +38,7 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="RenameButton" Click="Rename_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Rename the selected playlist">Rename</Button>
-                    <Button x:Name="DeleteButton" Click="Delete_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Delete the selected playlist (the songs are kept)">Delete</Button>
+                    <Button x:Name="DeleteButton" Click="Delete_Click" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" ToolTipService.ToolTip="Delete the selected playlists (Ctrl- or Shift-click for several; the songs are kept)">Delete</Button>
                 </StackPanel>
                 <ListView Grid.Row="1" x:Name="SavedList" SelectionMode="Extended"
                           ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
