@@ -53,13 +53,32 @@ public sealed class ManualPlaylistsViewModel : PlaylistEditorViewModel
     private List<SavedPlaylistItem>? _items;
 
     /// <summary>The saved playlists for the list on the left.</summary>
-    public IReadOnlyList<SavedPlaylistItem> Items => _items ??= Sorted(SavedPlaylists.Where(p => _search.Length == 0 || p.Name.Contains(_search, StringComparison.CurrentCultureIgnoreCase)))
+    public IReadOnlyList<SavedPlaylistItem> Items => _items ??= Sorted(SavedPlaylists.Where(Matches))
         .Select(p => { var i = new SavedPlaylistItem(p); Apply(i); return i; }).ToList();
 
     private string _search = "";
+
+    /// <summary>A playlist matches the search by its name, or by a song in it (artist, title or file name).</summary>
+    private bool Matches(SavedPlaylist p) =>
+        _search.Length == 0
+        || p.Name.Contains(_search, StringComparison.CurrentCultureIgnoreCase)
+        || SongText(p).Contains(_search, StringComparison.CurrentCultureIgnoreCase);
+
+    private readonly Dictionary<string, (DateTime Modified, string Text)> _songText = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The playlist file's text ("Artist - Title" lines and paths), read once per change of the file.</summary>
+    private string SongText(SavedPlaylist p)
+    {
+        if (_songText.TryGetValue(p.Path, out var known) && known.Modified == p.Modified) return known.Text;
+        string text;
+        try { text = File.ReadAllText(p.Path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { text = ""; }
+        _songText[p.Path] = (p.Modified, text);
+        return text;
+    }
     private int _sortIndex;
 
-    /// <summary>Only playlists whose name contains this.</summary>
+    /// <summary>Only playlists whose name, or one of whose songs, contains this.</summary>
     public string Search { get => _search; set { if (SetProperty(ref _search, (value ?? "").Trim())) Refresh(selectName: _selected?.Name); } }
 
     /// <summary>0 recent first, 1 by name, 2 most tracks, 3 longest.</summary>

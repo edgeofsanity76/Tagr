@@ -7,11 +7,16 @@ namespace Tagr.App.Views;
 /// <summary>Smart playlist: generated from a theme, a crowd and a play time.</summary>
 public sealed partial class PlaylistsPage : Page
 {
+    private readonly SongSearch _songSearch;
+
+    private void SongSearch_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => _songSearch.Search(sender.Text);
+
     private readonly PlaylistCommands _commands;
 
     public PlaylistsPage()
     {
         InitializeComponent();
+        _songSearch = new SongSearch(Songs, ViewModel, SongSearchCount);
         _commands = new PlaylistCommands(ViewModel, () => XamlRoot);
         TrackMenu.Attach(Songs, r => (r as PlaylistRow)?.Track.Track, rows => { foreach (var r in rows.OfType<PlaylistRow>()) ViewModel.Remove(r); });
     }

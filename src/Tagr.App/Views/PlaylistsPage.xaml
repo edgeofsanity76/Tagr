@@ -238,6 +238,11 @@
                             <TextBlock Text="Clear" />
                         </StackPanel>
                     </Button>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <AutoSuggestBox x:Name="SongSearchBox" PlaceholderText="Search songs" QueryIcon="Find" Width="220" TextChanged="SongSearch_TextChanged"
+                                        ToolTipService.ToolTip="Show only the songs whose title, artist, album, genre or year match (dragging to reorder is off while searching)" />
+                        <TextBlock x:Name="SongSearchCount" VerticalAlignment="Center" Opacity="0.7" Style="{StaticResource CaptionTextBlockStyle}" />
+                    </StackPanel>
                 </ctl:WrapPanel>
             </StackPanel>
 
@@ -303,7 +308,7 @@
                                         <TextBlock Text="{x:Bind Number, Mode=OneWay}" VerticalAlignment="Center" Opacity="0.6" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTipService.ToolTip="{x:Bind Title}" />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="{x:Bind Artist}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
