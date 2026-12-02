@@ -28,7 +28,9 @@ internal static class PlaylistFromDialog
         var artist = new TextBox { Header = "Artist contains", PlaceholderText = "Any artist" };
         var minBpm = Number("Min BPM", 40, 250);
         var maxBpm = Number("Max BPM", 40, 250);
-        var stars = Number("At least stars", 1, 5);
+        var rating = new ComboBox { Header = "Rating", HorizontalAlignment = HorizontalAlignment.Stretch, SelectedIndex = 0 };
+        foreach (var label in new[] { "Any rating", "★ and up", "★★ and up", "★★★ and up", "★★★★ and up", "★★★★★ only" }) rating.Items.Add(label);
+        rating.SelectedIndex = 0;
         var count = new TextBlock { Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], Margin = new Thickness(0, 4, 0, 0) };
         var note = new TextBlock { Opacity = 0.65, TextWrapping = TextWrapping.Wrap, FontSize = 12,
             Text = "Years are when a song first came out (a remaster on a 2019 reissue of a 1984 album counts as 1984). BPM needs the song to be analyzed." };
@@ -36,7 +38,8 @@ internal static class PlaylistFromDialog
         static NumberBox Number(string header, double min, double max) => new()
         {
             Header = header, Minimum = min, Maximum = max, Value = double.NaN, PlaceholderText = "Any",
-            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, SmallChange = 1,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden, SmallChange = 1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         static bool Has(NumberBox b) => !double.IsNaN(b.Value);
 
@@ -53,7 +56,7 @@ internal static class PlaylistFromDialog
                 if (Has(minBpm) && bpm < minBpm.Value) return false;
                 if (Has(maxBpm) && bpm > maxBpm.Value) return false;
             }
-            if (Has(stars) && ((t.Current.Rating ?? App.Ratings.Get(t.Path)) ?? 0) < stars.Value) return false;
+            if (rating.SelectedIndex > 0 && ((t.Current.Rating ?? App.Ratings.Get(t.Path)) ?? 0) < rating.SelectedIndex) return false;
             return true;
         }).ToList();
 
@@ -71,12 +74,13 @@ internal static class PlaylistFromDialog
             if (genre.Text.Trim().Length > 0) parts.Add(genre.Text.Trim());
             if (artist.Text.Trim().Length > 0) parts.Add(artist.Text.Trim());
             if (Has(minBpm) || Has(maxBpm)) parts.Add($"{(Has(minBpm) ? minBpm.Value.ToString("0") : "")}–{(Has(maxBpm) ? maxBpm.Value.ToString("0") : "")} BPM");
-            if (Has(stars)) parts.Add($"{stars.Value:0}★+");
+            if (rating.SelectedIndex > 0) parts.Add($"{rating.SelectedIndex}★+");
             settingName = true;
             name.Text = parts.Count == 0 ? $"{from} (filtered)" : $"{from} · {string.Join(" · ", parts)}";
             settingName = false;
         }
-        foreach (var box in new[] { fromYear, toYear, minBpm, maxBpm, stars }) box.ValueChanged += (_, _) => Update();
+        foreach (var box in new[] { fromYear, toYear, minBpm, maxBpm }) box.ValueChanged += (_, _) => Update();
+        rating.SelectionChanged += (_, _) => Update();
         genre.TextChanged += (_, _) => Update();
         artist.TextChanged += (_, _) => Update();
         Update();
@@ -96,7 +100,7 @@ internal static class PlaylistFromDialog
         panel.Children.Add(Pair(fromYear, toYear));
         panel.Children.Add(Pair(genre, artist));
         panel.Children.Add(Pair(minBpm, maxBpm));
-        panel.Children.Add(Pair(stars, new Border()));
+        panel.Children.Add(Pair(rating, new Border()));
         panel.Children.Add(name);
         panel.Children.Add(count);
         panel.Children.Add(note);

@@ -82,8 +82,16 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     public bool IsIdle => !IsBusy;
     public bool CanSave => IsIdle && Rows.Count > 0;
     public bool HasPlaylist => Rows.Count > 0;
-    public bool ShowEmptyState => !IsBusy && Rows.Count == 0;
+    public bool ShowEmptyState => !IsLoadingList && (!IsBusy && Rows.Count == 0);
     public string StatusText { get => _statusText; protected set => SetProperty(ref _statusText, value); }
+
+    private bool _isLoadingList;
+    private string _loadingText = "";
+
+    /// <summary>A playlist is being read (its songs looked up): the list shows a spinner.</summary>
+    public bool IsLoadingList { get => _isLoadingList; protected set { if (SetProperty(ref _isLoadingList, value)) OnPropertyChanged(nameof(ShowEmptyState)); } }
+
+    public string LoadingText { get => _loadingText; protected set => SetProperty(ref _loadingText, value); }
 
     /// <summary>For example "62 songs · 4h 02m".</summary>
     public string SummaryText { get => _summaryText; private set => SetProperty(ref _summaryText, value); }
@@ -174,7 +182,17 @@ public abstract class PlaylistEditorViewModel : ObservableObject
         }
 
         var library = App.Library.AllTracks;
-        var tracks = await Task.Run(() => PlaylistTracks.Resolve(paths, library));
+        LoadingText = $"Loading {name}…";
+        IsLoadingList = true;
+        List<TrackFile> tracks;
+        try
+        {
+            tracks = await Task.Run(() => PlaylistTracks.Resolve(paths, library));
+        }
+        finally
+        {
+            IsLoadingList = false;
+        }
         var missing = paths.Count - tracks.Count;
         if (addToCurrent)
         {
@@ -235,7 +253,18 @@ public abstract class PlaylistEditorViewModel : ObservableObject
     {
         var library = App.Library.AllTracks;
         var list = saved.ToList();
-        return await Task.Run(() => list.Select(p =>
+        LoadingText = list.Count == 1 ? $"Reading {list[0].Name}…" : $"Reading {list.Count} playlists…";
+        IsLoadingList = true;
+        try
+        {
+            return await ReadAsync();
+        }
+        finally
+        {
+            IsLoadingList = false;
+        }
+
+        Task<List<ExportPlaylist>> ReadAsync() => Task.Run(() => list.Select(p =>
         {
             IReadOnlyList<string> paths;
             try { paths = PlaylistReader.ReadM3u(p.Path); }

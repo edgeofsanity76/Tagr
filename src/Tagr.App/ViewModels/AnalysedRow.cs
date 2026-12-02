@@ -75,6 +75,7 @@ public abstract class AnalysedRow : ObservableObject
             _rating = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(RatingText));
+            OnPropertyChanged(nameof(RatingCell));
             OnPropertyChanged(nameof(BpmKeyText));
             OnAnalysisChanged();
         }
@@ -82,6 +83,9 @@ public abstract class AnalysedRow : ObservableObject
 
     /// <summary>"★★★☆☆", or blank.</summary>
     public string RatingText => StarRating.Text(_rating);
+
+    /// <summary>The stars for a Rating column: "★★★☆☆", or a dash when the song has no rating yet.</summary>
+    public string RatingCell => RatingText.Length == 0 ? "—" : RatingText;
 
     /// <summary>Called when the analysis arrives or changes.</summary>
     protected virtual void OnAnalysisChanged() { }

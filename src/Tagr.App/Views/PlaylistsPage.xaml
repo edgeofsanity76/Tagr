@@ -87,8 +87,6 @@
                                         </DropDownButton.Flyout>
                                     </DropDownButton>
                                 </StackPanel>
-                                <NumberBox Header="Min stars" PlaceholderText="Any" Minimum="1" Maximum="5" SpinButtonPlacementMode="Inline"
-                                           Value="{x:Bind ViewModel.MinStars, Mode=TwoWay}" ToolTipService.ToolTip="Only songs rated at least this many stars (popularity)" />
                                 <CheckBox Content="Harmonic mix" IsChecked="{x:Bind ViewModel.HarmonicMix, Mode=TwoWay}"
                                           ToolTipService.ToolTip="Order by compatible keys" />
                                 <TextBox Header="Artists" PlaceholderText="Any" Text="{x:Bind ViewModel.Artists, Mode=TwoWay}" />
@@ -116,6 +114,16 @@
                             </DropDownButton>
                             <TextBlock Text="{x:Bind ViewModel.CrowdHint, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.6" />
                         </StackPanel>
+                        <ComboBox Header="Rating" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind ViewModel.RatingIndex, Mode=TwoWay}"
+                                  ToolTipService.ToolTip="Only songs with at least this popularity rating (songs with no rating yet are left out when a rating is chosen)">
+                            <x:String>Any rating</x:String>
+                            <x:String>★ and up</x:String>
+                            <x:String>★★ and up</x:String>
+                            <x:String>★★★ and up</x:String>
+                            <x:String>★★★★ and up</x:String>
+                            <x:String>★★★★★ only</x:String>
+                        </ComboBox>
+
                         <!-- How much: play for a length, or fill a USB stick -->
                         <RadioButtons Header="Fill" SelectedIndex="{x:Bind ViewModel.TargetIndex, Mode=TwoWay}" MaxColumns="2"
                                       ToolTipService.ToolTip="Make the playlist a set length, or as many songs as fit on a USB stick">
@@ -248,6 +256,7 @@
                             <ColumnDefinition Width="76" />
                             <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px48, Mode=OneWay}" />
                             <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star1_2, Mode=OneWay}" />
+                            <ColumnDefinition Width="84" />
                             <ColumnDefinition Width="52" />
                             <ColumnDefinition Width="32" />
                         </Grid.ColumnDefinitions>
@@ -258,9 +267,15 @@
                         <TextBlock Grid.Column="4" Text="Key" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="5" Text="Year" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
                         <TextBlock Grid.Column="6" Text="Genre" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
-                        <TextBlock Grid.Column="7" Text="Time" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="7" Text="Rating" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="8" Text="Time" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                     </Grid>
 
+                    <StackPanel Grid.Row="1" Canvas.ZIndex="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10"
+                                Visibility="{x:Bind ViewModel.IsLoadingList, Mode=OneWay}">
+                        <ProgressRing IsActive="{x:Bind ViewModel.IsLoadingList, Mode=OneWay}" Width="36" Height="36" />
+                        <TextBlock Text="{x:Bind ViewModel.LoadingText, Mode=OneWay}" Opacity="0.75" HorizontalAlignment="Center" />
+                    </StackPanel>
                     <ListView x:Name="Songs" Grid.Row="1" Padding="0,4,0,4" SelectionMode="Extended"
                               CanReorderItems="True" CanDragItems="True" AllowDrop="True"
                               ItemsSource="{x:Bind ViewModel.Rows}">
@@ -275,6 +290,7 @@
                                         <ColumnDefinition Width="76" />
                                         <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Px48, Mode=OneWay}" />
                                         <ColumnDefinition Width="{x:Bind vm:AdaptiveLayout.Current.Star1_2, Mode=OneWay}" />
+                                        <ColumnDefinition Width="84" />
                                         <ColumnDefinition Width="52" />
                                         <ColumnDefinition Width="32" />
                                     </Grid.ColumnDefinitions>
@@ -289,7 +305,6 @@
                                         <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="{x:Bind Artist}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{x:Bind RatingText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource RatingBrush}" />
                                         </StackPanel>
                                     </StackPanel>
                                     <Grid Grid.Column="2" Width="120" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}">
@@ -301,8 +316,9 @@
                                     <TextBlock Grid.Column="4" Text="{x:Bind KeyText, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="5" Text="{x:Bind Year}" VerticalAlignment="Center" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
                                     <TextBlock Grid.Column="6" Text="{x:Bind Genre}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="{x:Bind vm:AdaptiveLayout.Current.WideOnly, Mode=OneWay}" />
-                                    <TextBlock Grid.Column="7" Text="{x:Bind Length}" VerticalAlignment="Center" />
-                                    <Button Grid.Column="8" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                    <TextBlock Grid.Column="7" Text="{x:Bind RatingCell, Mode=OneWay}" VerticalAlignment="Center" Foreground="{ThemeResource RatingBrush}" ToolTipService.ToolTip="Popularity rating" />
+                                    <TextBlock Grid.Column="8" Text="{x:Bind Length}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="9" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
                                             Click="Remove_Click" Tag="{x:Bind}" ToolTipService.ToolTip="Remove" AutomationProperties.Name="Remove">
                                         <FontIcon Glyph="&#xE711;" FontSize="10" />
                                     </Button>

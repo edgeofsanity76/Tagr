@@ -240,7 +240,10 @@ public sealed class PlaylistsViewModel : PlaylistEditorViewModel
     public double MinBpm { get => _minBpm; set { if (SetProperty(ref _minBpm, value)) FiltersChanged(); } }
     public double MaxBpm { get => _maxBpm; set { if (SetProperty(ref _maxBpm, value)) FiltersChanged(); } }
     public bool HarmonicMix { get => _harmonicMix; set => SetProperty(ref _harmonicMix, value); }
-    public double MinStars { get => _minStars; set { if (SetProperty(ref _minStars, value)) FiltersChanged(); } }
+    public double MinStars { get => _minStars; set { if (SetProperty(ref _minStars, value)) { FiltersChanged(); OnPropertyChanged(nameof(RatingIndex)); } } }
+
+    /// <summary>0 = any rating, 1–5 = at least that many stars (for the Rating choice).</summary>
+    public int RatingIndex { get => double.IsNaN(MinStars) ? 0 : (int)MinStars; set => MinStars = value is >= 1 and <= 5 ? value : double.NaN; }
     public string Artists { get => _artists; set { if (SetProperty(ref _artists, value ?? "")) FiltersChanged(); } }
     public string ExcludeArtists { get => _excludeArtists; set { if (SetProperty(ref _excludeArtists, value ?? "")) FiltersChanged(); } }
 
