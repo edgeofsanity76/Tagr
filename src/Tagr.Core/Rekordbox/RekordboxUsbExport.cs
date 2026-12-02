@@ -102,11 +102,13 @@ public static class RekordboxUsbExport
             var target = Path.Combine(driveRoot, plan[i].DrivePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
             var source = new FileInfo(plan[i].Track.Path);
             var onDrive = new FileInfo(target);
-            if (onDrive.Exists && onDrive.Length == source.Length)
+            // Already on the stick (from an earlier export): never copied again, even if its tags have changed since,
+            // as players take the song details from the database, not the file.
+            if (onDrive.Exists && onDrive.Length > 0)
             {
                 trackProgress?.Report(new UsbTrackStep(plan[i].Track.Path, false));
                 continue;
-            } // already there from an earlier export
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             await CopyAsync(source.FullName, target, cancellationToken).ConfigureAwait(false);
             copied++;

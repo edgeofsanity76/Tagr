@@ -149,15 +149,16 @@ internal sealed class PlaylistCommands(PlaylistEditorViewModel vm, Func<XamlRoot
         var check = await Task.Run(() => paths.Select(p => (Path: p, Analysis: App.Analysis.TryGet(p))).ToList());
         var failed = paths.Where(p => App.AnalysisService.GetState(p).Phase == AnalysisPhase.Failed).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var missing = check.Where(c => c.Analysis is null && !failed.Contains(c.Path)).Select(c => c.Path).ToList();
-        var estimated = check.Where(c => c.Analysis is { Tempo: null or { IsConfident: false } }).Select(c => c.Path).ToList();
-        var problems = missing.Concat(estimated).Concat(failed).ToList();
+        // Only songs not analysed yet are asked about. Songs already analysed (even with an estimated BPM) are not
+        // analysed again: the result would be the same.
+        var problems = missing.Concat(failed).ToList();
         HashSet<string>? skip = null;
         if (problems.Count > 0)
         {
-            switch (await AskAboutAnalysisAsync(missing.Count, estimated.Count, failed.Count, problems, tracks))
+            switch (await AskAboutAnalysisAsync(missing.Count, 0, failed.Count, problems, tracks))
             {
                 case AnalysisChoice.Analyse:
-                    App.AnalysisService.AnalyseMissing(missing, estimated);
+                    App.AnalysisService.AnalyseMissing(missing, []);
                     while (App.AnalysisService.IsRunning) await Task.Delay(500);
                     break;
                 case AnalysisChoice.Skip:

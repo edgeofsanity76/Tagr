@@ -90,7 +90,15 @@ internal static class TrackMenu
             await App.Review.MatchAsync(tracks);
         }));
         menu.Items.Add(Item("Edit tags…", "", async () => await EditAsync(root, tracks)));
-        menu.Items.Add(Item("Analyze", "", () => App.AnalysisService.Reanalyse(tracks.Select(t => t.Path).ToList())));
+        // Analyze only songs not analysed yet; "Analyze again" redoes the ones that are.
+        var analysePaths = tracks.Select(t => t.Path).ToList();
+        var notYet = analysePaths.Where(p => App.AnalysisService.Get(p) is null).ToList();
+        var analyze = Item(notYet.Count == 0 ? "Analyzed" : notYet.Count == analysePaths.Count ? "Analyze" : $"Analyze {notYet.Count} not analyzed yet", "",
+            () => App.AnalysisService.Add(notYet), enabled: notYet.Count > 0);
+        ToolTipService.SetToolTip(analyze, "Find the tempo, key and waveform of songs not analyzed yet (songs already analyzed are left as they are)");
+        menu.Items.Add(analyze);
+        if (notYet.Count < analysePaths.Count)
+            menu.Items.Add(Item("Analyze again", "", () => App.AnalysisService.Reanalyse(analysePaths.Except(notYet).ToList())));
         menu.Items.Add(Item("Write BPM", "", async () => await App.Review.WriteBpmAsync(tracks)));
         var grid = Item(tracks.Count > 1 ? $"Beat grid ({tracks.Count})" : "Beat grid", "", () => BeatGridQueue.Edit(tracks));
         ToolTipService.SetToolTip(grid, "Open in the Beat grid tab to line the grid up with the beat (used for Rekordbox USB exports)");
