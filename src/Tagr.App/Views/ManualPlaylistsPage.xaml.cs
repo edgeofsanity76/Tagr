@@ -157,9 +157,9 @@ public sealed partial class ManualPlaylistsPage : Page
         });
         if (version != _summaryVersion) return; // the selection changed meanwhile
         // A song in several playlists counts once: the totals are what the selection holds, not the sum of the playlists.
-        MultiTitle.Text = $"{heading} · {songs:N0} songs · {(int)length.TotalHours}h {length.Minutes:00}m · {Tagr.Core.Rekordbox.UsbSize.Format(total)}";
-        var shared = listed > songs ? $"Some songs are in more than one playlist: {listed:N0} entries, {songs:N0} different songs. " : "";
-        MultiSize.Text = $"{shared}About {Tagr.Core.Rekordbox.UsbSize.Format(onStick)} on a USB stick with waveforms and covers (each song copied once).";
+        MultiTitle.Text = $"{heading} · {songs:N0} tracks · {(int)length.TotalHours}h {length.Minutes:00}m · {Tagr.Core.Rekordbox.UsbSize.Format(total)}";
+        var shared = listed > songs ? $"Some tracks are in more than one playlist: {listed:N0} entries, {songs:N0} different tracks. " : "";
+        MultiSize.Text = $"{shared}About {Tagr.Core.Rekordbox.UsbSize.Format(onStick)} on a USB stick with waveforms and covers (each track copied once).";
         for (var i = 0; i < lines.Count && i < each.Count; i++)
             lines[i].Text = $"{selected[i].Summary} · {Tagr.Core.Rekordbox.UsbSize.Format(each[i])}";
     }
