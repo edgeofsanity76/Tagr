@@ -103,9 +103,7 @@ public sealed partial class ManualPlaylistsPage : Page
         RenameButton.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
         var version = ++_summaryVersion;
         if (!many) return;
-        var songs = selected.Sum(p => p.Songs);
-        var length = TimeSpan.FromTicks(selected.Sum(p => p.Length.Ticks));
-        var heading = $"{selected.Count} playlists · {songs:N0} tracks · {(int)length.TotalHours}h {length.Minutes:00}m";
+        var heading = $"{selected.Count} playlists";
         MultiTitle.Text = heading;
         MultiSize.Text = "Working out the size…";
         MultiList.Items.Clear();
@@ -133,9 +131,10 @@ public sealed partial class ManualPlaylistsPage : Page
     /// </summary>
     private async Task ShowSizesAsync(IReadOnlyList<Tagr.Core.Playlists.SavedPlaylist> selected, IReadOnlyList<TextBlock> lines, string heading, int version)
     {
-        var (each, total, onStick) = await Task.Run(() =>
+        var (each, total, onStick, listed, songs, length) = await Task.Run(() =>
         {
             var perPlaylist = new List<long>();
+            var listed = 0;
             var unique = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in selected)
             {
@@ -143,6 +142,7 @@ public sealed partial class ManualPlaylistsPage : Page
                 try { paths = Tagr.Core.Playlists.PlaylistReader.ReadM3u(p.Path); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { paths = []; }
                 long sum = 0;
+                listed += paths.Count;
                 foreach (var path in paths)
                 {
                     if (!unique.TryGetValue(path, out var bytes)) unique[path] = bytes = Tagr.Core.Rekordbox.UsbSize.FileBytes(path);
@@ -152,11 +152,14 @@ public sealed partial class ManualPlaylistsPage : Page
             }
             var library = App.Library.AllTracks.GroupBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             var stick = unique.Sum(kv => kv.Value + Tagr.Core.Rekordbox.UsbSize.Overhead(library.GetValueOrDefault(kv.Key)?.Duration ?? TimeSpan.FromMinutes(3.5)));
-            return (perPlaylist, unique.Values.Sum(), stick);
+            var length = TimeSpan.FromTicks(unique.Keys.Sum(k => (library.GetValueOrDefault(k)?.Duration ?? TimeSpan.Zero).Ticks));
+            return (perPlaylist, unique.Values.Sum(), stick, listed, unique.Count, length);
         });
         if (version != _summaryVersion) return; // the selection changed meanwhile
-        MultiTitle.Text = $"{heading} · {Tagr.Core.Rekordbox.UsbSize.Format(total)}";
-        MultiSize.Text = $"About {Tagr.Core.Rekordbox.UsbSize.Format(onStick)} on a USB stick with waveforms and covers (songs in more than one playlist are copied once).";
+        // A song in several playlists counts once: the totals are what the selection holds, not the sum of the playlists.
+        MultiTitle.Text = $"{heading} · {songs:N0} tracks · {(int)length.TotalHours}h {length.Minutes:00}m · {Tagr.Core.Rekordbox.UsbSize.Format(total)}";
+        var shared = listed > songs ? $"Some tracks are in more than one playlist: {listed:N0} entries, {songs:N0} different tracks. " : "";
+        MultiSize.Text = $"{shared}About {Tagr.Core.Rekordbox.UsbSize.Format(onStick)} on a USB stick with waveforms and covers (each track copied once).";
         for (var i = 0; i < lines.Count && i < each.Count; i++)
             lines[i].Text = $"{selected[i].Summary} · {Tagr.Core.Rekordbox.UsbSize.Format(each[i])}";
     }

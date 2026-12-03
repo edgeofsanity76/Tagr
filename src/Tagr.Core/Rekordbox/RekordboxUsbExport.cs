@@ -428,7 +428,7 @@ public static class RekordboxUsbExport
     /// </summary>
     public static IEnumerable<byte[]> MenuRows(PlayerLayout layout)
     {
-        var shown = layout.Categories.Select(PlayerLayout.Id).ToList();
+        var shown = layout.ExportedCategories.Select(PlayerLayout.Id).ToList();
         var all = PdbRows.RekordboxMenu;
         foreach (var r in all.Where(r => !shown.Contains(r.Category)))
             yield return PdbRows.Menu(r.Category, r.Content, r.Kind, r.Category == 27 ? r.Visibility : (byte)1, 0);
@@ -456,6 +456,24 @@ public static class RekordboxUsbExport
                 yield return Row(r.Category, r.Content, r.Category == 2 ? (byte)2 : (byte)0, (byte)(i + 1));
     }
 
+    /// <summary>
+    /// A stick's own menu rows (table 17) with SEARCH shown, last, if it was hidden: players grey out their search button
+    /// without it. Rows are u16 category, u16 content, u8 kind, u8 visibility (0 shown), u16 sort.
+    /// </summary>
+    public static IEnumerable<byte[]> WithSearch(IEnumerable<byte[]> menu)
+    {
+        var rows = menu.Select(r => r.ToArray()).ToList();
+        var search = PlayerLayout.Id("SEARCH");
+        if (rows.FirstOrDefault(r => r.Length >= 8 && (r[0] | r[1] << 8) == search) is { } row && row[5] != 0)
+        {
+            var last = rows.Where(r => r.Length >= 8 && r[5] == 0).Select(r => r[6] | r[7] << 8).DefaultIfEmpty(0).Max();
+            row[5] = 0;
+            row[6] = (byte)(last + 1);
+            row[7] = (byte)((last + 1) >> 8);
+        }
+        return rows;
+    }
+
     public static byte[] BuildDatabase(IReadOnlyList<PlannedTrack> plan, IReadOnlyList<UsbPlaylist> playlists, DateTime now,
         IReadOnlyDictionary<string, UsbTrackAnalysis>? analysis = null, PlayerLayout? layout = null, ArtworkSet? artwork = null,
         PdbDatabase? existing = null, IReadOnlyDictionary<string, uint>? existingTrackIds = null,
@@ -467,7 +485,7 @@ public static class RekordboxUsbExport
         // get ids after the ones in use. Names already there (artists, albums, genres, keys) are reused.
         if (existing is not null)
             foreach (var table in Enum.GetValues<PdbTable>().Where(t => t is not PdbTable.PlaylistTree and not PdbTable.PlaylistEntries))
-                foreach (var row in existing.Rows(table))
+                foreach (var row in table == PdbTable.Menu ? WithSearch(existing.Rows(table)) : existing.Rows(table))
                     db.Add(table, PdbDatabase.Placed(table, row));
         static Dictionary<string, uint> Names(IEnumerable<(uint Id, string Name)>? rows, StringComparer comparer)
         {

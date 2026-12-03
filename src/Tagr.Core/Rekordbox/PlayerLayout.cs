@@ -21,6 +21,14 @@ public sealed record PlayerLayout(IReadOnlyList<string> Categories, IReadOnlyLis
         ["ARTIST", "YEAR", "TRACK", "PLAYLIST", "HISTORY", "SEARCH", "FOLDER"],
         ["DEFAULT", "ALPHABET", "ARTIST", "BPM", "GENRE"]);
 
+    /// <summary>
+    /// Categories every export includes: players grey out their search button when SEARCH isn't one of the categories.
+    /// </summary>
+    public static IReadOnlyList<string> Required { get; } = ["SEARCH"];
+
+    /// <summary>The categories to export: the chosen ones, then any required one that wasn't chosen.</summary>
+    public IReadOnlyList<string> ExportedCategories => [.. Categories, .. Required.Where(r => !Categories.Contains(r))];
+
     internal static ushort Id(string name) =>
         PdbRows.DefaultColumns.First(c => c.Name == name).Id;
 }
