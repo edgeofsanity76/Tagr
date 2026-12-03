@@ -428,7 +428,7 @@ public static class RekordboxUsbExport
     /// </summary>
     public static IEnumerable<byte[]> MenuRows(PlayerLayout layout)
     {
-        var shown = layout.Categories.Select(PlayerLayout.Id).ToList();
+        var shown = layout.ExportedCategories.Select(PlayerLayout.Id).ToList();
         var all = PdbRows.RekordboxMenu;
         foreach (var r in all.Where(r => !shown.Contains(r.Category)))
             yield return PdbRows.Menu(r.Category, r.Content, r.Kind, r.Category == 27 ? r.Visibility : (byte)1, 0);

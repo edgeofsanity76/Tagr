@@ -4,10 +4,15 @@ using Tagr.Core.Rekordbox;
 namespace Tagr.App.ViewModels;
 
 /// <summary>One choice in the player settings: a category or sort option, ticked to show it.</summary>
-public sealed class PlayerOption(string name, bool isOn) : ObservableObject
+public sealed class PlayerOption(string name, bool isOn, bool required = false) : ObservableObject
 {
-    private bool _isOn = isOn;
+    private bool _isOn = isOn || required;
     public string Name { get; } = name;
+
+    /// <summary>Always exported (SEARCH: without it the player's search button is greyed out), so it can't be unticked.</summary>
+    public bool IsRequired { get; } = required;
+    public bool CanChange => !IsRequired;
+    public string? Tip => IsRequired ? "Always included: without it the player's search button is greyed out" : null;
     public string Label { get; } = name switch
     {
         "BPM" => "BPM",
@@ -65,7 +70,7 @@ public sealed class PlayerLayoutSettings
         list.Clear();
         foreach (var name in shown.Where(all.Contains).Concat(all.Where(n => !shown.Contains(n))))
         {
-            var option = new PlayerOption(name, shown.Contains(name));
+            var option = new PlayerOption(name, shown.Contains(name), ReferenceEquals(all, PlayerLayout.AllCategories) && PlayerLayout.Required.Contains(name));
             option.Changed += (_, _) => Save();
             list.Add(option);
         }

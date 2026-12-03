@@ -67,7 +67,7 @@
                             <ListView ItemsSource="{x:Bind Player.Categories}" SelectionMode="None" CanReorderItems="True" CanDragItems="True" AllowDrop="True" MaxHeight="360">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:PlayerOption">
-                                        <CheckBox Content="{x:Bind Label}" IsChecked="{x:Bind IsOn, Mode=TwoWay}" />
+                                        <CheckBox Content="{x:Bind Label}" IsChecked="{x:Bind IsOn, Mode=TwoWay}" IsEnabled="{x:Bind CanChange}" ToolTipService.ToolTip="{x:Bind Tip}" />
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>

@@ -22,10 +22,20 @@ public class PlayerLayoutTests
         var rows = RekordboxUsbExport.MenuRows(layout).ToList();
 
         var shown = rows.Where(r => r[5] == 0).Select(r => (Id: r[0], Sort: r[6])).ToList();
-        Assert.Equal(new[] { ((byte)17, (byte)1), ((byte)5, (byte)2), ((byte)11, (byte)3) }, shown);
+        // SEARCH (20) is always added at the end: without it players grey out their search button.
+        Assert.Equal(new[] { ((byte)17, (byte)1), ((byte)5, (byte)2), ((byte)11, (byte)3), ((byte)20, (byte)4) }, shown);
         Assert.Equal(PdbRows.RekordboxMenu.Length, rows.Count);
 
         var sorts = RekordboxUsbExport.SortRows(layout).Where(r => r[4] != 1).Select(r => (r[0], r[5])).ToList();
         Assert.Equal(new[] { ((byte)25, (byte)1), ((byte)5, (byte)2) }, sorts);
+    }
+
+    [Fact]
+    public void Search_is_not_added_twice_when_chosen()
+    {
+        var layout = new PlayerLayout(["SEARCH", "ARTIST"], ["DEFAULT"]);
+        Assert.Equal(new[] { "SEARCH", "ARTIST" }, layout.ExportedCategories);
+        var shown = RekordboxUsbExport.MenuRows(layout).Where(r => r[5] == 0).Select(r => r[0]).ToList();
+        Assert.Equal(new byte[] { 20, 2 }, shown);
     }
 }
