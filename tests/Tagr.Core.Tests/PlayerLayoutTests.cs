@@ -38,4 +38,17 @@ public class PlayerLayoutTests
         var shown = RekordboxUsbExport.MenuRows(layout).Where(r => r[5] == 0).Select(r => r[0]).ToList();
         Assert.Equal(new byte[] { 20, 2 }, shown);
     }
+
+    [Fact]
+    public void Adding_to_a_stick_shows_search_if_it_was_hidden()
+    {
+        var old = RekordboxUsbExport.MenuRows(new PlayerLayout(["ARTIST", "YEAR"], ["DEFAULT"])).ToList();
+        // the old menu as an earlier export wrote it: SEARCH hidden
+        var oldSearch = old.Single(r => r[0] == 20);
+        oldSearch[5] = 1; oldSearch[6] = 0;
+        var fixedRows = RekordboxUsbExport.WithSearch(old).ToList();
+        var shown = fixedRows.Where(r => r[5] == 0).OrderBy(r => r[6]).Select(r => r[0]).ToList();
+        Assert.Equal(new byte[] { 2, 7, 20 }, shown);
+        Assert.Equal(old.Count, fixedRows.Count);
+    }
 }
