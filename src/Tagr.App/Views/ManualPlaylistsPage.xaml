@@ -115,7 +115,7 @@
                     </StackPanel>
                 </StackPanel>
                 <TextBlock Grid.Row="1" Opacity="0.7" TextWrapping="Wrap"
-                           Text="Right-click the selection to export these playlists together: one Rekordbox USB export (songs shared between playlists are copied once), a folder for each, M3U files or one Rekordbox XML." />
+                           Text="Right-click the selection to export these playlists together: one Rekordbox USB export (tracks shared between playlists are copied once), a folder for each, M3U files or one Rekordbox XML." />
                 <ListView x:Name="MultiList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" />
             </Grid>
         </Border>
