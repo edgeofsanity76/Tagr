@@ -5,7 +5,7 @@ dustersevensix on Discord
 
 # Tagr
 
-Tagr is a Windows app for DJs that fixes the tags on your MP3s, analyzes BPM, key and waveforms, builds playlists, and exports them to a USB stick for Pioneer DJ players. You don't need Rekordbox.
+Tagr is a Windows app for DJs that fixes the tags on your MP3s, analyzes BPM, key and waveforms, builds playlists, and exports them to a USB stick for Pioneer DJ players.
 
 ![The library](docs/screenshots/library.png)
 
